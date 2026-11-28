@@ -55,6 +55,7 @@ it.each(["PENDING_TEACHER_REVIEW", "PENDING_ADMIN_REVIEW", "PUBLISHED"])("locks 
 it("submits saved READY content and prevents publishing unsaved changes", async () => {
   vi.mocked(apiFetch).mockResolvedValue(Response.json({ ...task, status: "READY", instructions: "Polecenie" }));
   open(true); await screen.findByLabelText("Tytuł");
+  await screen.findByText("✓ Przypadki testowe: 1");
   expect(screen.getByRole("button", { name: "Zgłoś do publikacji" }).closest("section")?.getAttribute("aria-label")).toBe("Publikacja");
   expect(screen.getByRole("button", { name: "Zgłoś do publikacji" }).closest("aside")?.getAttribute("aria-label")).toBe("Ustawienia zadania");
   fireEvent.change(screen.getByLabelText("Tytuł"), { target: { value: "Nowa treść" } });
@@ -69,9 +70,9 @@ it.each([0, null])("blocks publication when test count is %s", async count => {
   readiness.count = count;
   vi.mocked(apiFetch).mockResolvedValue(Response.json({ ...task, status: "READY", instructions: "Polecenie" }));
   open(true);
+  await screen.findByText(count === 0 ? "Brak testów — dodaj co najmniej jeden test przed publikacją" : "Nie potwierdzono liczby testów");
   const button = await screen.findByRole("button", { name: "Zgłoś do publikacji" });
   expect((button as HTMLButtonElement).disabled).toBe(true);
-  expect(screen.getByText(count === 0 ? "Brak testów — dodaj co najmniej jeden test przed publikacją" : "Nie potwierdzono liczby testów")).toBeTruthy();
   fireEvent.click(button);
   expect(vi.mocked(apiFetch).mock.calls.some(([url]) => url.endsWith("/publication"))).toBe(false);
 });
