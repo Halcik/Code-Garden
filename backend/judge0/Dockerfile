@@ -18,7 +18,7 @@ FROM compiler AS isolate2
 COPY build-isolate.sh /code-garden-build/
 RUN bash /code-garden-build/build-isolate.sh
 
-FROM judge0/judge0:1.13.1@sha256:6b5d6a66aa19a8e878a52ea3c6a560afc1086734d96e2885b561fd5c6018f082
+FROM judge0/judge0:1.13.1@sha256:6b5d6a66aa19a8e878a52ea3c6a560afc1086734d96e2885b561fd5c6018f082 AS worker
 USER root
 COPY --from=python311 /usr/local/code-garden/python-3.11 /usr/local/code-garden/python-3.11
 COPY --from=python312 /usr/local/code-garden/python-3.12 /usr/local/code-garden/python-3.12
@@ -37,6 +37,19 @@ RUN chmod 755 /usr/local/bin/isolate /api/code-garden/entrypoint.sh && \
     done
 USER judge0
 ENTRYPOINT ["/api/code-garden/entrypoint.sh"]
-# Setting ENTRYPOINT resets an inherited CMD, so repeat the upstream server CMD.
-CMD ["/api/scripts/server"]
-# Compose overrides CMD for worker.
+# The privileged image defaults to a worker, never to an HTTP server.
+CMD ["/api/scripts/workers"]
+
+# API never executes submissions. Keep the same interpreter catalogue, but remove
+# privilege escalation tools and use a startup path without sudo/cron/cgroups.
+FROM worker AS server
+USER root
+COPY server.sh /api/code-garden/server.sh
+RUN rm -f /usr/local/bin/isolate /usr/local/bin/isolate-v1 /usr/local/bin/isolate-v2 \
+      /usr/bin/sudo /bin/su /usr/bin/chsh /usr/bin/chfn /usr/bin/newgrp \
+      /usr/bin/gpasswd /usr/bin/passwd && \
+    touch /api/judge0.conf && chown judge0:judge0 /api/judge0.conf && \
+    chmod 600 /api/judge0.conf && chmod 755 /api/code-garden/server.sh
+USER judge0
+ENTRYPOINT ["/api/code-garden/server.sh"]
+CMD []

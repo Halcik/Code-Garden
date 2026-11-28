@@ -10,3 +10,4 @@
 !isolate-v2.conf
 !setup-cgroups.sh
 !entrypoint.sh
+!server.sh

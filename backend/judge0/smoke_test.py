@@ -76,7 +76,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--url", default="http://localhost:2358")
     parser.add_argument("--write-env", type=Path, help="Update only JUDGE0_URL and JUDGE0_PYTHON_LANGUAGES after all smoke tests pass")
-    parser.add_argument("--check-limits", action="store_true", help="Also verify CPU/memory limits and isolated network namespace")
+    parser.add_argument("--check-limits", action="store_true", help="Also verify CPU/memory/filesystem/network isolation and API execution policy")
     args = parser.parse_args()
     try:
         with httpx.Client(base_url=args.url, timeout=10) as client:
@@ -95,6 +95,10 @@ def main():
 
 
 def check_limits(client: httpx.Client, mapping: dict[str, int]):
+    # A request must never execute code in the unprivileged API container.
+    response = client.post("/submissions", params={"wait": "true"}, json={})
+    if response.status_code != 400 or response.json().get("error") != "wait not allowed":
+        raise RuntimeError("Judge0 API must reject synchronous execution (wait=true)")
     for series, language_id in mapping.items():
         cpu = submission(client, language_id, "while True: pass", cpu_time_limit=0.2, cpu_extra_time=0)
         if cpu["status"]["id"] != 5:
@@ -105,10 +109,42 @@ def check_limits(client: httpx.Client, mapping: dict[str, int]):
         if memory["status"]["id"] not in (7, 8, 11, 12) or "allocating" not in (memory.get("stdout") or ""):
             raise RuntimeError(f"Python {series}: memory limit check failed: {memory}")
         network = submission(client, language_id,
-                             "import socket\nassert all(name == 'lo' for _, name in socket.if_nameindex())\nprint('isolated')")
+                             "import socket\nassert all(name == 'lo' for _, name in socket.if_nameindex())\n"
+                             "try:\n socket.create_connection(('1.1.1.1', 53), timeout=1)\n"
+                             "except OSError:\n pass\nelse:\n raise AssertionError('Network access allowed')\nprint('isolated')")
         if network["status"]["id"] != 3 or (network.get("stdout") or "").strip() != "isolated":
             raise RuntimeError(f"Python {series}: network namespace check failed: {network}")
-        print(f"PASS Python {series}: CPU and memory limits; isolated network namespace")
+        filesystem = submission(client, language_id, FILESYSTEM_PROBE)
+        if filesystem["status"]["id"] != 3 or (filesystem.get("stdout") or "").strip() != "isolated":
+            raise RuntimeError(f"Python {series}: filesystem/privilege check failed: {filesystem}")
+        print(f"PASS Python {series}: CPU/memory limits; filesystem, privileges and network isolation")
+
+
+FILESYSTEM_PROBE = """import os
+from pathlib import Path
+assert os.getuid() != 0 and os.geteuid() != 0
+status = Path('/proc/self/status').read_text()
+assert int(next(line.split()[1] for line in status.splitlines() if line.startswith('CapEff:')), 16) == 0
+for path in ['/api', '/judge0.conf', '/var/run/docker.sock', '/sys/fs/cgroup']:
+    assert not Path(path).exists(), path
+try:
+    Path('/etc/shadow').read_bytes()
+except OSError:
+    pass
+else:
+    raise AssertionError('/etc/shadow is readable')
+probe = Path('/usr/code-garden-write-probe')
+try:
+    probe.write_text('must fail')
+except OSError:
+    pass
+else:
+    probe.unlink()
+    raise AssertionError('/usr is writable')
+Path('sandbox-write-probe').write_text('allowed')
+assert Path('sandbox-write-probe').read_text() == 'allowed'
+print('isolated')
+"""
 
 
 def update_env(path: Path, url: str, mapping_line: str):

@@ -1,13 +1,6 @@
 name: code-garden-judge0
 x-engine: &engine
-  image: code-garden/judge0:1.13.1-python
   platform: linux/amd64
-  build:
-    context: .
-    args:
-      BUILD_JOBS: ${JUDGE0_BUILD_JOBS:-2}
-  privileged: true
-  cgroup: private
   volumes:
     - ./.env:/judge0.conf:ro
   restart: unless-stopped
@@ -19,6 +12,17 @@ x-engine: &engine
 services:
   server:
     <<: *engine
+    image: code-garden/judge0-api:1.13.1-python
+    build:
+      context: .
+      target: server
+      args:
+        BUILD_JOBS: ${JUDGE0_BUILD_JOBS:-2}
+    privileged: false
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    pids_limit: 256
+    networks: [default, api-ingress]
     healthcheck:
       test: ["CMD", "/usr/local/ruby-2.7.0/bin/ruby", "/api/code-garden/healthcheck.rb"]
       start_period: 60s
@@ -29,6 +33,15 @@ services:
       - "127.0.0.1:2358:2358"
   worker:
     <<: *engine
+    image: code-garden/judge0:1.13.1-python
+    build:
+      context: .
+      target: worker
+      args:
+        BUILD_JOBS: ${JUDGE0_BUILD_JOBS:-2}
+    # Only on a disposable, dedicated sandbox VM in production. See SECURITY.md.
+    privileged: true
+    cgroup: private
     command: ["./scripts/workers"]
     depends_on:
       server:
@@ -54,3 +67,9 @@ services:
       retries: 30
 volumes:
   judge0_data:
+networks:
+  default:
+    # No Internet route from worker/Redis/Postgres.
+    internal: true
+  api-ingress:
+    # Docker needs a non-internal bridge to publish the loopback API port.

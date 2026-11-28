@@ -27,7 +27,8 @@ Standardowa biblioteka jest dostępna, bez pip i dodatkowych pakietów PyPI;
 opcjonalne moduły zależne od nowszych bibliotek systemowych (np. `compression.zstd`)
 nie są gwarantowane. Build sprawdza m.in. ssl, hashlib, ctypes, sqlite3, bz2, lzma i zlib.
 
-Server i worker używają tego samego `code-garden/judge0:1.13.1-python`.
+Worker używa `code-garden/judge0:1.13.1-python`, a API osobnego targetu
+`server` (`code-garden/judge0-api:1.13.1-python`) bez sudo i isolate.
 Seed rejestruje cztery aktywne języki, np. `Python 3.13 (CPython <patch>)`, z osobnymi
 poleceniami uruchomienia. Skrypt zastępuje destrukcyjne `delete_all` oryginalnego
 seeda aktualizacją rekordów, zachowując dotychczasowe języki i referencje submissions.
@@ -45,8 +46,9 @@ Te źródła również są przypięte SHA-256 w `build-isolate.sh`.
 Isolate 2.6 nie wymaga nowych nagłówków `clone3` używanych przez 2.7, dlatego
 można go skompilować na zachowanej bazie Buster.
 
-Compose wymaga prywatnej przestrzeni cgroups (`cgroup: private`) i istniejącego
-trybu `privileged`. Entrypoint tworzy podgrupy **wewnątrz cgroup danego kontenera**,
+Tylko worker wymaga prywatnej przestrzeni cgroups (`cgroup: private`) i
+zachowanego trybu `privileged`. API działa bez capabilities z no-new-privileges
+i odrzuca synchroniczne `wait=true`. Entrypoint workera tworzy podgrupy **wewnątrz cgroup danego kontenera**,
 przenosi procesy runtime i włącza kontrolery CPU, cpuset i pamięci. Nie montujemy
 hierarchii cgroups hosta. Brak wymaganych kontrolerów blokuje start, zamiast
 uruchamiać kod bez ograniczeń. Adapter usuwa tylko przestarzałą flagę
@@ -59,6 +61,11 @@ i zapisywalne cgroupfs w uprzywilejowanym kontenerze. Nie trzeba zmieniać
 globalnej konfiguracji WSL ani GRUB. Polityka firmowego Dockera, Enhanced
 Container Isolation lub zbyt stary kernel mogą blokować ten tryb — wtedy użyj
 oddzielnej VM Linux. Nie wyłączaj limitów ani nie ustawiaj per-process jako obejścia.
+
+Produkcja wymaga dedykowanej VM/hosta dla całego stosu Judge0, poza hostem
+aplikacji i jej danych. Wspólny Docker Desktop służy jedynie rozwojowi z zaufanym
+kodem. Model zagrożeń, konfiguracja produkcyjna i tunel SSH:
+[backend/judge0/SECURITY.md](../backend/judge0/SECURITY.md).
 Obsługa ARM64/emulacji nie jest deklarowana; baza jest przypięta do amd64.
 
 Pierwszy build wymaga internetu i kilku GB wolnego miejsca (sama baza Judge0 jest
@@ -92,7 +99,7 @@ Po przygotowaniu istniejącego `backend/.venv` zgodnie z README:
 docker info --format 'OS={{.OSType}} cgroups={{.CgroupVersion}}'
 backend/.venv/Scripts/python.exe backend/judge0/init_env.py
 # Istniejący .env jest zachowany; nowy otrzymuje dwa różne losowe hasła.
-docker compose -f backend/judge0/compose.yaml build server
+docker compose -f backend/judge0/compose.yaml build server worker
 docker compose -f backend/judge0/compose.yaml up -d --wait --wait-timeout 180
 docker compose -f backend/judge0/compose.yaml ps
 $languages = Invoke-RestMethod http://localhost:2358/languages
