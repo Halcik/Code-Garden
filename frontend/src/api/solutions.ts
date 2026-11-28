@@ -10,7 +10,9 @@ async function request<T>(id: number, suffix: string, method = "GET", body?: unk
   const response = await apiFetch(`/student/tasks/${id}/${suffix}`, { method, signal,
     ...(body === undefined ? {} : { headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) }) });
   if (!response.ok) throw new TasksApiError(response.status === 409
-    ? "Wersja robocza zmieniła się w innej karcie. Odśwież stronę po skopiowaniu swojego kodu."
+    ? suffix === "submissions"
+      ? "Wersja robocza zmieniła się lub zapisano inne wysłanie. Wyślij ponownie aktualny kod."
+      : "Wersja robocza zmieniła się w innej karcie. Odśwież stronę po skopiowaniu swojego kodu."
     : response.status === 422 ? "Kod może mieć maksymalnie 100 KB. Wysłanie wymaga niepustego kodu."
     : suffix === "submissions" && [502, 503, 504].includes(response.status)
       ? "Nie udało się technicznie wykonać testów. Rozwiązanie nie zostało wysłane. Spróbuj ponownie."

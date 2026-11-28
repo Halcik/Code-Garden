@@ -1,4 +1,5 @@
 from concurrent.futures import ThreadPoolExecutor
+from threading import Barrier, Event
 from types import SimpleNamespace
 from unittest.mock import AsyncMock
 
@@ -299,21 +300,33 @@ def test_student_and_task_isolation(client, work, actors, db_engine):
     assert client.get(path + '/draft').json()['source_code'] == 'private code'
 
 
-def test_concurrent_version_allocation_and_unique_constraint(client, work, db_engine, actors):
-    path, task_id, _ = work
+def test_concurrent_submissions_save_only_one_snapshot(client, work, db_engine, actors):
+    path, task_id, runner = work
     from app.core.config import get_settings
     from app.core.security import create_access_token
     from fastapi.testclient import TestClient
     revision = client.get(path + '/draft').json()['revision']
+    barrier = Barrier(2)
+    async def run(**kwargs):
+        # Both requests must capture their draft before either can finish Judge0.
+        barrier.wait(timeout=10)
+        return {'status': 'completed', 'stdout': 'ok'}
+    runner.run_code.side_effect = run
     def send(_):
         with TestClient(app) as concurrent_client:
             concurrent_client.cookies.set(get_settings().cookie_name, create_access_token(actors['STUDENT']))
             response = concurrent_client.post(path + '/submissions', json={'revision': revision})
-            assert response.status_code == 201, response.text
-            return response.json()['submission']['version']
+            return response
     with ThreadPoolExecutor(max_workers=2) as pool:
-        assert sorted(pool.map(send, range(2))) == [1, 2]
+        responses = list(pool.map(send, range(2)))
+    assert sorted(response.status_code for response in responses) == [201, 409]
+    assert next(response for response in responses if response.status_code == 201).json()['submission']['version'] == 1
     with Session(db_engine) as db:
+        draft = db.scalar(select(SolutionDraft).where(SolutionDraft.task_id == task_id))
+        assert draft.next_version == 2 and draft.check_count == 1
+        assert db.scalar(select(func.count()).select_from(Submission).where(Submission.task_id == task_id)) == 1
+        assert db.scalar(select(func.count()).select_from(SolutionTestResult).where(SolutionTestResult.submission_id.is_not(None),
+            SolutionTestResult.submission_id.in_(select(Submission.id).where(Submission.task_id == task_id)))) == 2
         db.add(Submission(student_id=actors['STUDENT'], task_id=task_id, version=1, source_code='duplicate', summary={}))
         with pytest.raises(IntegrityError): db.commit()
 
@@ -342,17 +355,67 @@ def test_edit_during_execution_preserves_new_code_and_binds_result_to_old_code(c
     body = {'revision': draft['revision']}
     if operation == 'check': body['source_code'] = 'code A'
     response = client.post(path + '/' + operation, json=body)
-    assert response.status_code == (200 if operation == 'check' else 201)
+    assert response.status_code == (200 if operation == 'check' else 409)
     current = client.get(path + '/draft').json()
     assert current['source_code'] == 'code B' and not current['check_is_current']
-    assert current['last_check']['passed'] == 2
+    if operation == 'check':
+        assert current['last_check']['passed'] == 2
+    else:
+        assert current['last_check'] is None and current['latest_submission'] is None
     assert all(call['source_code'] == 'code A' for call in calls)
     if operation == 'submissions':
         with Session(db_engine) as db:
-            submission = db.get(Submission, response.json()['submission']['id'])
-            assert submission.source_code == 'code A' and submission.summary['passed_tests'] == 2
-            hints = list(db.scalars(select(SubmissionUsedHint).where(SubmissionUsedHint.submission_id == submission.id)))
-            assert len(hints) == 1
+            assert db.scalar(select(func.count()).select_from(Submission).where(Submission.task_id == task_id)) == 0
+            assert db.get(SolutionDraft, draft['id']).next_version == 1
+
+
+@pytest.mark.parametrize('change', ['save_new_code', 'save_and_restore_code', 'source_without_revision'])
+def test_save_while_submission_runs_conflicts_and_current_code_can_be_submitted(client, work, actors, db_engine, change):
+    from app.core.config import get_settings
+    from app.core.security import create_access_token
+    from fastapi.testclient import TestClient
+
+    path, task_id, runner = work
+    before = save(client, path, 'code A')
+    entered, release = Event(), Event()
+    async def run(**kwargs):
+        entered.set()
+        assert release.wait(timeout=10), 'Test did not release Judge0'
+        return {'status': 'completed', 'stdout': 'ok'}
+    runner.run_code.side_effect = run
+    def send():
+        with TestClient(app) as concurrent_client:
+            concurrent_client.cookies.set(get_settings().cookie_name, create_access_token(actors['STUDENT']))
+            return concurrent_client.post(path + '/submissions', json={'revision': before['revision']})
+    with ThreadPoolExecutor(max_workers=1) as pool:
+        pending = pool.submit(send)
+        try:
+            assert entered.wait(timeout=10), 'Submission never reached Judge0'
+            if change == 'source_without_revision':
+                with Session(db_engine) as db:
+                    db.get(SolutionDraft, before['id']).source_code = 'code B'
+                    db.commit()
+            else:
+                saved = save(client, path, 'code B', before['revision'])
+                if change == 'save_and_restore_code':
+                    save(client, path, 'code A', saved['revision'])
+            current = client.get(path + '/draft').json()
+        finally:
+            release.set()
+        response = pending.result(timeout=10)
+    assert response.status_code == 409, response.text
+    assert client.get(path + '/draft').json() == current
+    with Session(db_engine) as db:
+        draft = db.get(SolutionDraft, before['id'])
+        assert draft.next_version == 1 and draft.check_count == 0
+        assert db.scalar(select(func.count()).select_from(Submission).where(Submission.task_id == task_id)) == 0
+    # Conflict must not consume a version or prevent a fresh send of current work.
+    runner.run_code.side_effect = None
+    accepted = submit(client, path)
+    assert accepted.status_code == 201, accepted.text
+    assert accepted.json()['submission']['version'] == 1
+    with Session(db_engine) as db:
+        assert db.get(Submission, accepted.json()['submission']['id']).source_code == current['source_code']
 
 
 def test_concurrent_draft_creation_and_optimistic_save(db_engine, client, work, actors):

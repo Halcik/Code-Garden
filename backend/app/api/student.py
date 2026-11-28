@@ -213,6 +213,7 @@ async def submit_solution(task_id: int, payload: SubmitRequest, response: Respon
     if payload.revision != draft.revision:
         raise HTTPException(409, "Draft changed. Save and retry.")
     source, draft_id, student_id = draft.source_code, draft.id, user.id
+    next_version = draft.next_version
     check_number = draft.check_count
     try:
         CheckRequest(source_code=source)
@@ -229,6 +230,10 @@ async def submit_solution(task_id: int, payload: SubmitRequest, response: Respon
         raise HTTPException(exc.status_code, exc.message, headers={"Cache-Control": "no-store"}) from None
     try:
         draft = solutions.locked_draft(db, draft_id)
+        if draft.revision != payload.revision or draft.source_code != source:
+            raise HTTPException(409, "Draft changed. Save and retry.")
+        if draft.next_version != next_version:
+            raise HTTPException(409, "Another submission was saved. Refresh before submitting again.")
         # Recheck availability after remote execution, before storing a snapshot.
         available_student_task(db, task_id, response, student_id)
         assigned = db.scalar(select(TaskAssignment.id).where(TaskAssignment.student_id == student_id,
