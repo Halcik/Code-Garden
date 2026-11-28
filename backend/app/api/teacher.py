@@ -14,7 +14,7 @@ from app.schemas.task import TaskArchiveRequest, TaskCreate, TaskList, TaskRespo
 from app.schemas.task_test import TaskTestWrite, TaskTestPatch, TaskTestResponse, TaskTestReorder
 
 from app.schemas.task_hint import TaskHintWrite, TaskHintPatch, TaskHintResponse, TaskHintReorder
-from app.services.task_catalog import task_filters, task_page, teacher_visible_task_filter, teacher_task_tab_counts
+from app.services.task_catalog import task_filters, task_page, teacher_visible_task_filter, teacher_task_tab_counts, teacher_assignment_filter
 
 router = APIRouter(prefix="/teacher", tags=["teacher tasks"])
 
@@ -57,9 +57,7 @@ def list_tasks(
     if own_only:
         filters.append(Task.author_id == author.id)
     if assigned is not None:
-        has_assignment = select(TaskAssignment.id).where(
-            TaskAssignment.task_id == Task.id,
-            TaskAssignment.assigned_by_teacher_id == author.id).exists()
+        has_assignment = teacher_assignment_filter(author.id)
         filters.append(has_assignment if assigned else ~has_assignment)
     if archived is not None:
         filters.append(Task.is_archived == archived)
@@ -74,6 +72,18 @@ def list_tasks(
         filters.extend([Task.is_archived.is_(False), Task.status.in_([
             TaskStatus.PENDING_TEACHER_REVIEW, TaskStatus.PENDING_ADMIN_REVIEW])])
     page = task_page(db, filters, sort_by=sort_by, sort_order=sort_order, limit=limit, offset=offset)
+    assigned_ids = set(db.scalars(select(TaskAssignment.task_id).where(
+        TaskAssignment.task_id.in_([task.id for task in page["items"]]),
+        TaskAssignment.assigned_by_teacher_id == author.id))) if page["items"] else set()
+    items = []
+    for task in page["items"]:
+        item = TaskResponse.model_validate(task).model_dump()
+        if task.author_id != author.id and (task.is_archived or task.status != TaskStatus.PUBLISHED):
+            # Assignment management grants metadata access, not unpublished content.
+            item.update(description="", theory=None, instructions=None, starter_code=None,
+                        publication_round=0, publication_submitted_at=None)
+        items.append(dict(**item, has_assignments=task.id in assigned_ids))
+    page["items"] = items
     page["tab_counts"] = teacher_task_tab_counts(db, author.id,
         task_filters(search=q, topic=topic, difficulty=difficulty))
     return page

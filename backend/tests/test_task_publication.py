@@ -394,6 +394,59 @@ def test_own_ready_assignment_and_foreign_ready_denied(client, people):
     assert client.post(f"/teacher/submissions/{submission}/claim").status_code == 200
 
 
+@pytest.mark.parametrize("state", ["READY", "DRAFT", "PENDING_TEACHER_REVIEW", "ARCHIVED"])
+def test_withdrawn_foreign_task_still_allows_managing_own_assignment_sources(client, people, state):
+    task_id = publish(client, people)
+    base = f"/teacher/tasks/{task_id}"
+    login(client, people, "b")
+    direct = client.post(base + "/assignments", json={"student_id": people["student"]})
+    assert direct.status_code == 201
+    assert client.post(base + "/group-assignments", json={"group_id": people["b_group"]}).status_code == 200
+    login(client, people, "a")
+    other = client.post(base + "/assignments", json={"student_id": people["student"]}).json()
+    login(client, people, "author")
+    assert client.post(base + "/withdraw-publication").status_code == 200
+    secret = "UNPUBLISHED_CONTENT_SENTINEL"
+    title = f"Assignment management {state}"
+    assert client.patch(base, json={"title": title, "description": secret, "instructions": secret, "theory": secret, "starter_code": secret}).status_code == 200
+    if state == "ARCHIVED":
+        assert client.patch(base + "/archive").status_code == 200
+    elif state == "DRAFT":
+        assert client.patch(base, json={"status": state}).status_code == 200
+    elif state == "PENDING_TEACHER_REVIEW":
+        assert client.post(base + "/publication").status_code == 200
+    login(client, people, "b")
+    for extra in ({}, {"assigned": True}):
+        response = client.get("/teacher/tasks", params={"view": "all", "q": title, "limit": 100, **extra})
+        assert response.status_code == 200
+        item = next(task for task in response.json()["items"] if task["id"] == task_id)
+        assert item["has_assignments"] is True
+        assert response.json()["tab_counts"]["ASSIGNED"] == 1
+        assert secret not in response.text
+        assert item["instructions"] is None and item["starter_code"] is None
+    assert task_id not in [task["id"] for task in client.get("/teacher/tasks?view=catalog&limit=100").json()["items"]]
+    assert task_id not in [task["id"] for task in client.get("/teacher/tasks?view=assignable&limit=100").json()["items"]]
+    assert client.get(base).status_code == 404
+    assert client.patch(base, json={"title": "Unauthorized"}).status_code == 404
+    assert client.patch(base + "/restore").status_code == 404
+    assert client.post(base + "/assignments", json={"student_id": people["student"]}).status_code == 404
+    assert client.post(base + "/group-assignments", json={"group_id": people["b_group"]}).status_code == 404
+    rows = client.get(base + "/assignments")
+    assert rows.status_code == 200
+    assert len(rows.json()) == 2
+    assert {row["source_group_id"] for row in rows.json()} == {None, people["b_group"]}
+    assert client.delete(base + f"/assignments/{other['id']}").status_code == 404
+    assert client.delete(base + f"/assignments/{direct.json()['id']}").status_code == 204
+    # A remaining group source keeps the task discoverable.
+    assert task_id in [task["id"] for task in client.get("/teacher/tasks?view=all&assigned=true&limit=100").json()["items"]]
+    assert client.delete(f"/teacher/groups/{people['b_group']}/task-assignments/{task_id}").status_code == 204
+    assert task_id not in [task["id"] for task in client.get("/teacher/tasks?view=all&limit=100").json()["items"]]
+    assert client.get("/teacher/tasks", params={"view": "all", "assigned": True, "q": title}).json()["tab_counts"]["ASSIGNED"] == 0
+    assert client.get(base + "/assignments").status_code == 404
+    login(client, people, "a")
+    assert [row["id"] for row in client.get(base + "/assignments").json()] == [other["id"]]
+
+
 @pytest.mark.parametrize("assigned", [False, True])
 def test_concurrent_claim_has_one_winner(client, people, db_engine, assigned):
     task_id = publish(client, people)

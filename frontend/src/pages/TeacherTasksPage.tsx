@@ -171,6 +171,8 @@ export default function TeacherTasksPage() {
   }
   const filtered = Boolean(filters.q || filters.topic || filters.status || filters.difficulty || filters.archived || filters.assigned || filters.in_review || filters.own_only);
   function clearFilters() { setSearch(""); setTopic(""); setFilters(initialFilters); }
+  const assignmentAvailable = Boolean(assignmentTask && !assignmentTask.is_archived &&
+    (assignmentTask.status === "PUBLISHED" || (assignmentTask.author_id === user?.id && assignmentTask.status === "READY")));
 
   return <>
     {location.state?.taskSaved && <p role="status" className="task-save-success">Zadanie zostało utworzone.</p>}
@@ -219,17 +221,21 @@ export default function TeacherTasksPage() {
         : !data?.items.length ? <div className="admin-state" role="status"><h2>{filtered ? "Brak pasujących zadań" : "Nie masz jeszcze żadnych zadań"}</h2><p>{filtered ? "Zmień wyszukiwanie lub wyczyść filtry." : "Twoje zadania pojawią się na tej liście."}</p>{filtered && <button className="admin-button" onClick={clearFilters}>Wyczyść filtry</button>}</div>
         : <><div className="users-table-scroll"><table className="users-table teacher-table"><caption className="sr-only">Zadania nauczyciela i katalogu publicznego</caption>
           <thead><tr>{["Zadanie", "Temat i poziom", "Typ", "Stan", "Aktualizacja", "Przypisz", "Użycie", "Akcje"].map(label => <th key={label} scope="col">{label}</th>)}</tr></thead>
-          <tbody>{data.items.map(task => { const ownTask = task.author_id === user?.id; return <tr key={task.id}>
-            <td><Link to={ownTask ? `/teacher/tasks/${task.id}/edit` : `/teacher/catalog/${task.id}`} className="teacher-task-link">{task.title}</Link></td>
+          <tbody>{data.items.map(task => { const ownTask = task.author_id === user?.id;
+            const canAssign = !task.is_archived && (task.status === "PUBLISHED" || (ownTask && task.status === "READY"));
+            const restricted = !ownTask && (task.is_archived || task.status !== "PUBLISHED");
+            const manageOnly = !canAssign && Boolean(task.has_assignments);
+            return <tr key={task.id}>
+            <td>{restricted ? <><span className="teacher-task-link">{task.title}</span><p>Tylko zarządzanie przypisaniami</p></> : <Link to={ownTask ? `/teacher/tasks/${task.id}/edit` : `/teacher/catalog/${task.id}`} className="teacher-task-link">{task.title}</Link>}</td>
             <td>{task.topic} · {DIFFICULTIES[task.difficulty]}</td><td>{TASK_TYPES[task.task_type]}</td>
             <td><span className={`user-badge ${!task.is_archived && task.status === "READY" ? "status-active" : "task-draft"}`}>{task.is_archived ? "Zarchiwizowane" : STATUSES[task.status]}</span></td>
             <td><time dateTime={task.updated_at}>{new Date(task.updated_at).toLocaleString("pl-PL", { dateStyle: "short", timeStyle: "short" })}</time></td>
-            <td><button type="button" className="teacher-open-link teacher-assign-button" aria-label={`Przypisz zadanie: ${task.title}`} disabled={pendingId !== null || task.is_archived || !(task.status === "PUBLISHED" || (ownTask && task.status === "READY"))}
-              title={task.is_archived ? "Przywróć zadanie przed przypisaniem" : !["READY", "PUBLISHED"].includes(task.status) ? "Zadanie musi mieć status Gotowe" : undefined}
-              onClick={() => { setMenuId(null); setAssignmentTask(task); }}>Przypisz</button></td>
+            <td><button type="button" className="teacher-open-link teacher-assign-button" aria-label={`${manageOnly ? "Zarządzaj przypisaniami" : "Przypisz zadanie"}: ${task.title}`} disabled={pendingId !== null || (!canAssign && !manageOnly)}
+              title={manageOnly ? "Zarządzaj istniejącymi źródłami przypisania" : task.is_archived ? "Przywróć zadanie przed przypisaniem" : !["READY", "PUBLISHED"].includes(task.status) ? "Zadanie musi mieć status Gotowe" : undefined}
+              onClick={() => { setMenuId(null); setAssignmentTask(task); }}>{manageOnly ? "Przypisania" : "Przypisz"}</button></td>
             <td>{task.is_archived && <p>Tylko do odczytu</p>}{ownTask && <Link className="teacher-open-link" to={`/teacher/tasks/${task.id}/submissions`}>Rozwiązania uczniów</Link>}</td>
             <td><div className="teacher-row-actions" aria-busy={pendingId === task.id}>
-              {task.is_archived ? <button className="admin-text-button" disabled={pendingId !== null} onClick={() => changeArchive(task.id, false)}>{pendingId === task.id ? "Przywracanie…" : "Przywróć"}</button>
+              {task.is_archived && ownTask ? <button className="admin-text-button" disabled={pendingId !== null} onClick={() => changeArchive(task.id, false)}>{pendingId === task.id ? "Przywracanie…" : "Przywróć"}</button>
                 : <>{ownTask && <Link className="teacher-open-link" to={`/teacher/tasks/${task.id}/edit`} aria-label={`Otwórz zadanie: ${task.title}`}>Otwórz</Link>}
                   {ownTask && <button className="teacher-more-button" aria-label={`Więcej akcji: ${task.title}`} aria-expanded={menuId === task.id} aria-controls={`task-actions-${task.id}`} disabled={pendingId !== null} onClick={() => setMenuId(previous => previous === task.id ? null : task.id)}>⋯</button>}
                   {ownTask && menuId === task.id && <div className="teacher-action-menu" id={`task-actions-${task.id}`}><button type="button" onClick={() => changeArchive(task.id, true)}>Archiwizuj</button>{["READY", "CHANGES_REQUESTED_BY_TEACHER", "CHANGES_REQUESTED_BY_ADMIN"].includes(task.status) && <button type="button" disabled={pendingId !== null} onClick={async () => { if (actionLock.current) return; actionLock.current = true; setPendingId(task.id); setActionError(""); try { await submitPublication(task.id); setMenuId(null); setRevision(n => n + 1); setFeedback("Zadanie zgłoszono do publikacji."); } catch (reason) { setActionError(reason instanceof Error ? reason.message : "Nie udało się zgłosić zadania."); } finally { actionLock.current = false; setPendingId(null); } }}>Zgłoś do publikacji</button>}</div>}
@@ -242,6 +248,6 @@ export default function TeacherTasksPage() {
           <button className="admin-button" disabled={data.offset + data.limit >= data.total} onClick={() => setFilters(previous => ({ ...previous, offset: previous.offset + data.limit }))}>Następna</button>
         </nav></>}
     </section>
-    {assignmentTask && <TaskAssignments key={assignmentTask.id} taskId={String(assignmentTask.id)} available={true} onClose={() => { setAssignmentTask(null); setRevision(value => value + 1); }} />}
+    {assignmentTask && <TaskAssignments key={assignmentTask.id} taskId={String(assignmentTask.id)} available={assignmentAvailable} title={assignmentAvailable ? "Przypisz zadanie" : "Przypisania zadania"} onClose={() => { setAssignmentTask(null); setRevision(value => value + 1); }} />}
   </>;
 }

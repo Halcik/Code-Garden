@@ -9,7 +9,7 @@ import { useAuth } from "../../auth/AuthProvider";
 import GroupDialog from "./GroupDialog";
 import "../../styles/teacher-groups.css";
 
-export default function TaskAssignments({ taskId, available, onClose }: { taskId: string; available: boolean; onClose?: () => void }) {
+export default function TaskAssignments({ taskId, available, onClose, title = "Przypisz zadanie" }: { taskId: string; available: boolean; onClose?: () => void; title?: string }) {
   const { retrySession } = useAuth();
   const [opened, setOpened] = useState(Boolean(onClose));
   const [groups, setGroups] = useState<Group[]>([]);
@@ -99,7 +99,7 @@ export default function TaskAssignments({ taskId, available, onClose }: { taskId
     finally { if (!controller.signal.aborted) setBusy(false); controller.abort(); }
   }
   const content = <>
-    <div className="group-form-heading"><h2 id="task-assignments-heading">{onClose ? "Przypisz zadanie" : "Przypisania zadania"}</h2>
+    <div className="group-form-heading"><h2 id="task-assignments-heading">{onClose ? title : "Przypisania zadania"}</h2>
       {onClose && <button type="button" className="group-close" aria-label="Zamknij przypisywanie" disabled={busy} onClick={onClose} />}</div>
     {!opened ? <button type="button" className="admin-button" onClick={() => setOpened(true)}>Pokaż przypisania</button> : <>
       {loading && <p role="status">Ładowanie przypisań…</p>}

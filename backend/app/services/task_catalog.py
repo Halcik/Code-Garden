@@ -7,16 +7,21 @@ from app.models.review import SubmissionReview
 from app.schemas.task import StudentTaskResponse
 
 
+def teacher_assignment_filter(teacher_id):
+    return select(TaskAssignment.id).where(TaskAssignment.task_id == Task.id,
+        TaskAssignment.assigned_by_teacher_id == teacher_id).correlate(Task).exists()
+
+
 def teacher_visible_task_filter(teacher_id):
     return or_(Task.author_id == teacher_id,
-               and_(Task.status == TaskStatus.PUBLISHED, Task.is_archived.is_(False)))
+               and_(Task.status == TaskStatus.PUBLISHED, Task.is_archived.is_(False)),
+               teacher_assignment_filter(teacher_id))
 
 
 def teacher_task_tab_counts(db, teacher_id, filters):
     own = Task.author_id == teacher_id
     active = Task.is_archived.is_(False)
-    assigned = select(TaskAssignment.id).where(TaskAssignment.task_id == Task.id,
-        TaskAssignment.assigned_by_teacher_id == teacher_id).correlate(Task).exists()
+    assigned = teacher_assignment_filter(teacher_id)
     conditions = {
         "OWN": own,
         "ASSIGNED": assigned,

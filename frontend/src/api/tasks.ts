@@ -6,6 +6,7 @@ export const DIFFICULTIES = { EASY: "Łatwy", MEDIUM: "Średni", HARD: "Trudny" 
 export const STATUSES = { DRAFT: "Wersja robocza", READY: "Gotowe", PENDING_TEACHER_REVIEW: "Oczekuje na recenzję", CHANGES_REQUESTED_BY_TEACHER: "Do poprawy — nauczyciel", PENDING_ADMIN_REVIEW: "Oczekuje na administratora", CHANGES_REQUESTED_BY_ADMIN: "Do poprawy — administrator", PUBLISHED: "Opublikowane" } as const;
 export const TASK_TYPES = { STANDARD: "Standardowe", FUNCTION: "Funkcyjne", STRUCTURAL: "Strukturalne" } as const;
 export type Task = {
+  has_assignments?: boolean;
   publication_round?: number; publication_submitted_at?: string | null;
   python_version: string; time_limit_seconds: number; memory_limit_mb: number;
   id: number; title: string; description: string; topic: string;

@@ -33,9 +33,13 @@ class TaskResponse(BaseModel):
     publication_submitted_at: datetime | None = None
 
 
+class TeacherTaskListItem(TaskResponse):
+    has_assignments: bool = False
+
+
 class TaskList(BaseModel):
     tab_counts: dict[str, int] = Field(default_factory=dict)
-    items: list[TaskResponse]
+    items: list[TeacherTaskListItem]
     total: int
     limit: int
     offset: int
