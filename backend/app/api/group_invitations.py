@@ -3,7 +3,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session, joinedload
 
 from app.api.dependencies import check_origin, require_role
-from app.core.rate_limit import auth_limiter
+from app.core.rate_limit import get_auth_limiter
 from app.db.session import get_db
 from app.models.group import StudentGroup, group_students
 from app.models.group_invitation import GroupInvitation, GroupInvitationCode
@@ -25,11 +25,14 @@ student_guard = require_role(UserRole.STUDENT)
 
 @teacher_router.get("/{group_id}/students/search", response_model=list[StudentIdentity])
 def search_students(group_id: int, q: str = Query(min_length=1, max_length=50),
-                    teacher: User = Depends(teacher_guard), db: Session = Depends(get_db)):
+                    teacher: User = Depends(teacher_guard), db: Session = Depends(get_db), limiter=Depends(get_auth_limiter)):
     groups.owned_group(db, group_id, teacher.id)
     if not q.strip():
         raise HTTPException(422, "Enter a student login")
-    auth_limiter.check(("student-search", teacher.id), 100)
+    teacher_id = teacher.id
+    # Release the authentication read before the independent limiter transaction.
+    db.rollback()
+    limiter.check(("student-search", teacher_id), 100)
     return list(db.scalars(select(User).where(User.role == UserRole.STUDENT, User.status == AccountStatus.ACTIVE,
         User.login.icontains(q.strip(), autoescape=True)).order_by(User.login, User.id).limit(20)))
 
@@ -91,9 +94,11 @@ def student_groups(student: User = Depends(student_guard), db: Session = Depends
 
 
 @student_router.post("/groups/join", response_model=StudentGroupResponse, dependencies=[Depends(check_origin)])
-def join_group(payload: JoinByCode, student: User = Depends(student_guard), db: Session = Depends(get_db)):
-    auth_limiter.check(("group-code", student.id), 30)
-    group_id = groups.join_by_code(db, student.id, payload.code)
+def join_group(payload: JoinByCode, student: User = Depends(student_guard), db: Session = Depends(get_db), limiter=Depends(get_auth_limiter)):
+    student_id = student.id
+    db.rollback()
+    limiter.check(("group-code", student_id), 30)
+    group_id = groups.join_by_code(db, student_id, payload.code)
     return groups.public_student_groups(db, student.id, [groups.find_group(db, group_id)])[0]
 
 

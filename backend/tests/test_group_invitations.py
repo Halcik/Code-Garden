@@ -4,7 +4,7 @@ from uuid import uuid4
 
 import pytest
 from fastapi import HTTPException
-from sqlalchemy import func, select
+from sqlalchemy import create_engine, func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -71,6 +71,27 @@ def test_search_requires_query_and_returns_only_student_id_login(client, users, 
     assert client.get(path, params={"q": "teacher"}).json() == []
     assert client.get(path, params={"q": "%"}).json() == []
     assert client.get(path, params={"q": "inactive"}).json() == []
+
+
+def test_shared_limiter_routes_work_with_one_pooled_connection(client, users, group, db_engine):
+    from app.db.session import get_db
+    from app.main import app
+    generated = code(client, users, group)
+    single = create_engine(db_engine.url, pool_size=1, max_overflow=0, pool_timeout=.2)
+    previous = app.dependency_overrides[get_db]
+    def database():
+        with Session(single) as db:
+            yield db
+    app.dependency_overrides[get_db] = database
+    try:
+        auth(client, users, "teacher")
+        assert client.get(f'/teacher/groups/{group["id"]}/students/search?q=student').status_code == 200
+        auth(client, users, "student_a")
+        response = client.post("/student/groups/join", json={"code": generated["code"]})
+        assert response.status_code == 200, response.text
+    finally:
+        app.dependency_overrides[get_db] = previous
+        single.dispose()
 
 
 def test_invite_does_not_add_member_until_accepted_and_counts_pending(client, users, group):

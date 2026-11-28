@@ -1,4 +1,5 @@
 from app.models.user import User
+from app.models.auth_rate_limit import AuthRateLimitBucket
 from app.models.execution_request import ExecutionRequest
 from app.models.group import StudentGroup, group_students
 from app.models.group_invitation import GroupInvitation, GroupInvitationCode

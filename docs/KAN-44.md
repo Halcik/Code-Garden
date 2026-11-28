@@ -103,8 +103,8 @@ na język polski. Odpowiedzi udanych operacji mają `Cache-Control: no-store`.
 Użyto obecnego RBAC bez dziedziczenia praw administratora oraz obecnej kontroli
 Origin dla zapisów. Wyszukiwanie ma limit 100 prób/minutę na nauczyciela,
 a dołączanie kodem 30 prób/minutę na ucznia przez istniejący limiter.
-Tak jak limiter logowania, jest to limit na proces; instalacja z wieloma
-workerami wymaga współdzielonego magazynu limitów.
+Tak jak limiter logowania, używa współdzielonej puli PostgreSQL (migracja `0021`),
+więc progi obowiązują łącznie dla wszystkich workerów/instancji API.
 
 Modyfikacje członkostwa, zaproszeń i kodów blokują najpierw wiersz grupy.
 Unikalność członkostwa nadal zapewnia klucz główny `group_students`.

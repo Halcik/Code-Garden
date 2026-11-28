@@ -5,7 +5,7 @@
 `POST /student/tasks/{id}/run`, `/check` i `/submissions` korzystają ze wspólnego
 mechanizmu dopuszczania żądań w PostgreSQL. Zgłoszenie audytowe potwierdzono:
 wcześniejszy `AuthRateLimiter` nie obejmował tych tras. Limiter logowania pozostaje
-osobnym mechanizmem i nadal ma stan w pamięci procesu.
+osobnym mechanizmem; jego stan również jest współdzielony w PostgreSQL.
 
 Domyślne limity (konfigurowalne w `.env`):
 
@@ -118,10 +118,35 @@ ochrony gałęzi GitHub; sam plik workflow nie ustawia ochrony gałęzi.
 Endpointy `/auth/login` i `/auth/register` mają wspólny limit 30 requestów na minutę
 na IP. Logowanie ma dodatkowo limit 10 prób na minutę na znormalizowany login.
 Przekroczenie zwraca HTTP 429 i nagłówek `Retry-After`, przed operacją Argon2.
-Liczniki są w pamięci jednego procesu i resetują się po restarcie. Przy wielu
-workerach lub instancjach należy zastąpić je wspólnym magazynem liczników.
+Liczniki są współdzielone przez PostgreSQL i nie resetują się po restarcie API.
+Przed uruchomieniem zaktualizowanego backendu wykonaj `alembic upgrade head`
+(migracja `0021`). Lokalnie działa to z dotychczasową bazą; nie potrzeba Redis
+ani nowej usługi w Compose. Wszystkie workery/instancje muszą używać tej samej bazy.
 Adres klienta pochodzi z połączenia ASGI; za proxy skonfiguruj zaufane adresy
 proxy w Uvicorn, aby limit obejmował rzeczywiste IP klientów.
+
+Stan limitera ma stałą pulę 10 000 wierszy `auth_rate_limit_buckets`; ograniczenie
+slotów i maksymalnie 100 znaczników czasu na klucz jest wymuszone także w bazie.
+Współdzielą ją logowanie/rejestracja, wyszukiwanie uczniów (100/min/nauczyciela)
+i dołączanie kodem (30/min/ucznia). Klucze zawierają zakres i hash wartości,
+bez zapisu jawnego IP/loginu. Progi i przesuwne okno 60 sekund nie zmieniły się.
+
+Każda krótka transakcja używa zegara bazy, blokady doradczej dla danego klucza
+i blokady jego wiersza. Odczyt wskazuje klucz przez unikalny indeks; przeglądane
+są tylko jego znaczniki czasu. Nowy klucz pobiera jedno wygasłe miejsce przez
+indeks `(expires_at, slot_id)` i `LIMIT 1 FOR UPDATE SKIP LOCKED`. Nie ma pełnego
+skanowania ani zliczania kluczy przy żądaniu. Wygasanie jest automatyczne i leniwe:
+po 60 sekundach wpis przestaje ograniczać, a jego miejsce może zostać ponownie
+użyte. Nie ma procesu sprzątającego; nieużywane, wygasłe hashe mogą pozostać
+w stałej puli do ponownego użycia miejsca.
+
+Zapełnienie puli zwraca `429` z `Retry-After` bez wyrzucania aktywnych wpisów,
+więc losowanie loginów nie resetuje istniejących limitów. Budżet jest zapisywany
+w osobnej transakcji przed weryfikacją hasła i pozostaje zużyty również po `401`.
+Trasy grup zwalniają odczytową transakcję autoryzacji przed wywołaniem limitera,
+więc działają także z pulą jednego połączenia. Timeout blokady (1 s), timeout
+zapytania (2 s) lub awaria storage dają `503` z `Retry-After: 5`; nie ma fallbacku
+do pamięci procesu ani pominięcia ochrony. Tabela podlega zwykłemu autovacuum PostgreSQL.
 
 FastAPI + PostgreSQL. Frontend pozostaje bez zmian. Python 3.9+ (implementację sprawdzono na 3.9.6).
 
