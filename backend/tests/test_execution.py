@@ -187,7 +187,7 @@ def test_judge0_ruby_base64_line_wrapping(invalid):
 
 
 @pytest.fixture
-def endpoint():
+def endpoint(unrelated_tests_do_not_consume_execution_budgets):
     from app.main import app
     from app.api.dependencies import get_current_user
     from app.api.student import get_judge0_service
@@ -197,12 +197,16 @@ def endpoint():
     task = SimpleNamespace(python_version="3.12", time_limit_seconds=3, memory_limit_mb=64)
     db = SimpleNamespace(scalar=lambda query: task, rollback=lambda: None)
     service = SimpleNamespace(run_code=AsyncMock(return_value={"status": "completed", "stdout": "hello"}))
+    previous_overrides = app.dependency_overrides.copy()
     app.dependency_overrides[get_current_user] = lambda: user
     app.dependency_overrides[get_db] = lambda: db
     app.dependency_overrides[get_judge0_service] = lambda: service
-    with TestClient(app) as client:
-        yield client, user, db, service
-    app.dependency_overrides.clear()
+    try:
+        with TestClient(app) as client:
+            yield client, user, db, service
+    finally:
+        app.dependency_overrides.clear()
+        app.dependency_overrides.update(previous_overrides)
 
 
 def test_student_endpoint(endpoint):

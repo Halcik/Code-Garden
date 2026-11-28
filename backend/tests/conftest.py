@@ -32,7 +32,7 @@ def db_engine():
 
 
 @pytest.fixture(scope="module")
-def client(db_engine):
+def client(db_engine, unrelated_tests_do_not_consume_execution_budgets):
     from fastapi.testclient import TestClient
     from sqlalchemy.orm import Session
     from app.core.rate_limit import auth_limiter
@@ -52,10 +52,11 @@ def client(db_engine):
         app.dependency_overrides.pop(get_db, None)
 
 
-@pytest.fixture(autouse=True)
+@pytest.fixture(scope="module")
 def unrelated_tests_do_not_consume_execution_budgets():
-    # Limiter tests restore the production dependency and exercise PostgreSQL.
-    # Transport/persistence tests otherwise exhaust shared windows across cases.
+    # Opt in through API client fixtures only: standalone parser tests must not
+    # import FastAPI or any of its dependencies. Limiter tests restore the real
+    # dependency and exercise PostgreSQL instead of consuming this test budget.
     from app.api.execution_limits import get_execution_limiter
     from app.main import app
     class Unlimited:
