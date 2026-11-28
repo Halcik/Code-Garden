@@ -4,7 +4,7 @@ import secrets
 from fastapi import HTTPException
 from sqlalchemy import delete, func, select, update
 from sqlalchemy.dialects.postgresql import insert
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, aliased
 
 from app.models.group import StudentGroup, group_students
 from app.models.group_invitation import GroupInvitation, GroupInvitationCode
@@ -56,26 +56,23 @@ def invite_student(db: Session, group_id: int, teacher_id: int, login: str):
     if db.scalar(select(GroupInvitation.id).where(GroupInvitation.group_id == group_id,
             GroupInvitation.student_id == student.id, GroupInvitation.status == "PENDING")) is not None:
         raise HTTPException(409, "Student already has a pending invitation")
-    invitation = GroupInvitation(group_id=group_id, student_id=student.id, invited_by_teacher_id=teacher_id)
+    invitation = GroupInvitation(group_id=group_id, student_id=student.id)
     db.add(invitation)
     db.commit()
     db.refresh(invitation)
     return invitation
 
 
-def invitation_rows(db: Session, *filters):
-    return db.execute(select(GroupInvitation.id, GroupInvitation.group_id, StudentGroup.name.label("group_name"),
-        User.login.label("student_login"), GroupInvitation.student_id, GroupInvitation.invited_by_teacher_id,
-        GroupInvitation.status, GroupInvitation.created_at).join(StudentGroup, StudentGroup.id == GroupInvitation.group_id)
-        .join(User, User.id == GroupInvitation.student_id).where(*filters)
-        .order_by(GroupInvitation.created_at.desc(), GroupInvitation.id.desc())).mappings().all()
-
-
 def public_invitations(db: Session, *filters):
-    rows = invitation_rows(db, *filters)
-    teacher_ids = {row["invited_by_teacher_id"] for row in rows}
-    teachers = dict(db.execute(select(User.id, User.login).where(User.id.in_(teacher_ids))).all()) if rows else {}
-    return [dict(**row, teacher_login=teachers[row["invited_by_teacher_id"]]) for row in rows]
+    teacher = aliased(User)
+    rows = db.execute(select(GroupInvitation.id, GroupInvitation.group_id, StudentGroup.name.label("group_name"),
+        User.login.label("student_login"), GroupInvitation.student_id, teacher.login.label("teacher_login"),
+        GroupInvitation.status, GroupInvitation.created_at).select_from(GroupInvitation)
+        .join(StudentGroup, StudentGroup.id == GroupInvitation.group_id)
+        .join(User, User.id == GroupInvitation.student_id)
+        .join(teacher, teacher.id == StudentGroup.teacher_id).where(*filters)
+        .order_by(GroupInvitation.created_at.desc(), GroupInvitation.id.desc())).mappings().all()
+    return [dict(row) for row in rows]
 
 
 def respond_to_invitation(db: Session, invitation_id: int, student_id: int, accepted: bool):

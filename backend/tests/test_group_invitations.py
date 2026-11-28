@@ -128,6 +128,33 @@ def test_owner_isolation_for_all_group_operations(client, users, group):
         assert client.request(method, path + suffix, json=data).status_code == 404
 
 
+def test_invitation_teacher_is_read_from_current_group_owner(client, users, group, db_engine):
+    item = invite(client, users, group)
+    assert item["teacher_login"] == "teacher"
+    with Session(db_engine) as db:
+        db.get(StudentGroup, group["id"]).teacher_id = users["other_teacher"]
+        db.commit()
+    auth(client, users, "student_a")
+    invitations = client.get("/student/group-invitations").json()
+    updated = next(row for row in invitations if row["id"] == item["id"])
+    assert updated == {**item, "teacher_login": "other_teacher"}
+    auth(client, users, "other_teacher")
+    assert client.get(f'/teacher/groups/{group["id"]}/invitations').json() == [updated]
+    auth(client, users, "teacher")
+    assert client.post(f'/teacher/groups/{group["id"]}/invitations', json={"login": "student_b"}).status_code == 404
+
+
+def test_non_owner_cannot_create_invitation_in_api_or_service(client, users, group, db_engine):
+    auth(client, users, "other_teacher")
+    response = client.post(f'/teacher/groups/{group["id"]}/invitations', json={"login": "student_a"})
+    assert response.status_code == 404
+    with Session(db_engine) as db:
+        with pytest.raises(HTTPException) as error:
+            groups.invite_student(db, group["id"], users["other_teacher"], "student_a")
+        assert error.value.status_code == 404
+        assert db.scalar(select(func.count()).select_from(GroupInvitation).where(GroupInvitation.group_id == group["id"])) == 0
+
+
 @pytest.mark.parametrize("value,unit,hours", [(1, "hours", 1), (12, "hours", 12), (1, "days", 24), (30, "days", 720), (720, "hours", 720)])
 def test_validity_boundaries_and_server_time(client, users, group, monkeypatch, value, unit, hours):
     now = datetime(2026, 11, 9, 12, tzinfo=timezone.utc)
@@ -207,7 +234,7 @@ def test_database_pending_uniqueness_and_group_cascade(client, users, group, db_
     item = invite(client, users, group)
     code(client, users, group)
     with Session(db_engine) as db:
-        db.add(GroupInvitation(group_id=group["id"], student_id=users["student_a"], invited_by_teacher_id=users["teacher"]))
+        db.add(GroupInvitation(group_id=group["id"], student_id=users["student_a"]))
         with pytest.raises(IntegrityError): db.commit()
         db.rollback()
     assert client.delete(f'/teacher/groups/{group["id"]}').status_code == 204
