@@ -12,12 +12,25 @@ from app.models.task import Task, TaskDifficulty, TaskStatus
 from app.models.user import User, UserRole
 from app.schemas.task import TaskResponse
 from app.schemas.task_hint import TaskHintResponse
-from app.schemas.task_test import TaskTestResponse
+from app.schemas.task_test import TaskTestResponse, TaskTestWrite
 from app.services.task_catalog import task_filters
 
 router = APIRouter(tags=["task publication"])
 teacher = require_role(UserRole.TEACHER)
 admin = require_role(UserRole.ADMIN)
+
+
+def validate_publication(task):
+    if not (task.instructions or "").strip():
+        raise HTTPException(422, "Ready tasks require instructions")
+    if not task.tests:
+        raise HTTPException(422, "Publication requires at least one test")
+    try:
+        for test in task.tests:
+            TaskTestWrite.model_validate(dict(name=test.name, test_type=test.test_type,
+                                             config=test.config, is_hidden=test.is_hidden))
+    except ValueError:
+        raise HTTPException(422, "Publication requires valid test configurations") from None
 
 
 class Decision(BaseModel):
@@ -41,8 +54,7 @@ def submit(task_id: int, response: Response, user: User = Depends(teacher), db: 
     if task.is_archived or task.status not in (TaskStatus.READY, TaskStatus.CHANGES_REQUESTED_BY_TEACHER,
                                                TaskStatus.CHANGES_REQUESTED_BY_ADMIN):
         raise HTTPException(409, "Task cannot be submitted for publication")
-    if not (task.instructions or "").strip():
-        raise HTTPException(422, "Ready tasks require instructions")
+    validate_publication(task)
     task.status = TaskStatus.PENDING_TEACHER_REVIEW
     task.publication_round += 1
     task.publication_submitted_at = datetime.now(timezone.utc)
@@ -120,6 +132,7 @@ def decide(db, task_id, payload, user, stage):
     if task.is_archived or task.status != expected or task.publication_round != payload.publication_round:
         raise HTTPException(409, "Publication stage changed. Refresh the queue.")
     if payload.decision == "ACCEPTED":
+        validate_publication(task)
         task.status = TaskStatus.PENDING_ADMIN_REVIEW if stage == "TEACHER" else TaskStatus.PUBLISHED
     else:
         task.status = TaskStatus.CHANGES_REQUESTED_BY_TEACHER if stage == "TEACHER" else TaskStatus.CHANGES_REQUESTED_BY_ADMIN

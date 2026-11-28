@@ -13,13 +13,15 @@ function PlaceholderTag() { return <span className="editor-placeholder-tag">Plac
 export function ReviewRule() {
   return <div className="editor-note"><strong>Zasada ponownej recenzji</strong><p>W czasie recenzji treść jest tylko do odczytu. Opublikowane zadanie wycofaj do edycji przed zmianą treści. Ponowna publikacja wymaga akceptacji niezależnego nauczyciela i administratora.</p></div>;
 }
-export function TaskSettingsPlaceholders({ execution, onArchive, archiving = false, busy = false, publicationAvailable = false, publicationActions, publicationHistory }: { execution?: ReactNode; onArchive?: () => void; archiving?: boolean; busy?: boolean; publicationAvailable?: boolean; publicationActions?: ReactNode; publicationHistory?: ReactNode }) {
+export function TaskSettingsPlaceholders({ instructions = "", testCount = null, execution, onArchive, archiving = false, busy = false, publicationAvailable = false, publicationActions, publicationHistory }: { instructions?: string; testCount?: number | null; execution?: ReactNode; onArchive?: () => void; archiving?: boolean; busy?: boolean; publicationAvailable?: boolean; publicationActions?: ReactNode; publicationHistory?: ReactNode }) {
   return <>
     {execution}
-    <section className="admin-card editor-card editor-readiness" aria-label="Gotowość zadania — placeholder">
-      <Heading title="Gotowość zadania" /><PlaceholderTag />
-      <ul><li>— Treść zadania</li><li>— Przypadki testowe</li><li>— Zasada recenzji</li><li>— Rozwiązanie referencyjne</li></ul>
-      <PlaceholderButton icon="Play1" primary>Przetestuj zadanie</PlaceholderButton>
+    <section className="admin-card editor-card editor-readiness" aria-label="Gotowość zadania">
+      <Heading title="Gotowość zadania" />
+      <ul>
+        <li>{instructions.trim() ? "✓ Treść zadania uzupełniona" : "Brak polecenia zadania"}</li>
+        <li>{testCount === null ? "Nie potwierdzono liczby testów" : testCount > 0 ? `✓ Przypadki testowe: ${testCount}` : "Brak testów — dodaj co najmniej jeden test przed publikacją"}</li>
+      </ul>
     </section>
     <section className="admin-card editor-card" aria-label={publicationAvailable ? "Publikacja" : "Publikacja — placeholder"}>
       <Heading title="Publikacja" />{!publicationAvailable && <PlaceholderTag />}<p>Zadania publiczne wymagają zatwierdzenia przez innego nauczyciela i administratora.</p>

@@ -3,7 +3,14 @@ import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-libra
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 import TaskFormPage from "./TaskFormPage";
 import { apiFetch } from "../api/client";
-vi.mock("../components/teacher/TaskTests", () => ({ default: () => <section aria-label="Przypadki testowe" /> }));
+const readiness = vi.hoisted(() => ({ count: 1 as number | null }));
+vi.mock("../components/teacher/TaskTests", async () => {
+  const { useEffect } = await import("react");
+  return { default: ({ onReadinessChange }: { onReadinessChange: (count: number | null) => void }) => {
+    useEffect(() => onReadinessChange(readiness.count), [onReadinessChange]);
+    return <section aria-label="Przypadki testowe" />;
+  } };
+});
 vi.mock("../components/teacher/TaskHints", () => ({ default: () => <section aria-label="Podpowiedzi"><button disabled>Dodaj podpowiedź</button></section> }));
 const auth = vi.hoisted(() => ({ retrySession: vi.fn() }));
 const theme = vi.hoisted(() => ({ value: "light" }));
@@ -28,7 +35,7 @@ function fill() {
   for (const [label, value] of [["Tytuł", " Nowe zadanie "], ["Temat", " Python "], ["Poziom trudności", "EASY"], ["Typ zadania", "STANDARD"]])
     fireEvent.change(screen.getByLabelText(label), { target: { value } });
 }
-beforeEach(() => { theme.value = "light"; vi.resetAllMocks(); vi.mocked(apiFetch).mockImplementation(async () => Response.json(task)); });
+beforeEach(() => { readiness.count = 1; theme.value = "light"; vi.resetAllMocks(); vi.mocked(apiFetch).mockImplementation(async () => Response.json(task)); });
 afterEach(cleanup);
 
 it.each(["PENDING_TEACHER_REVIEW", "PENDING_ADMIN_REVIEW", "PUBLISHED"])("locks published or pending content for %s", async status => {
@@ -56,6 +63,17 @@ it("submits saved READY content and prevents publishing unsaved changes", async 
   vi.mocked(apiFetch).mockImplementation(async (path, options) => Response.json(path.startsWith("/publication/") ? { history: [] } : { ...task, status: options?.method === "POST" ? "PENDING_TEACHER_REVIEW" : "READY" }));
   fireEvent.click(screen.getByRole("button", { name: "Zgłoś do publikacji" }));
   await waitFor(() => expect(vi.mocked(apiFetch).mock.calls.some(([url, options]) => url === "/teacher/tasks/7/publication" && options?.method === "POST")).toBe(true));
+});
+
+it.each([0, null])("blocks publication when test count is %s", async count => {
+  readiness.count = count;
+  vi.mocked(apiFetch).mockResolvedValue(Response.json({ ...task, status: "READY", instructions: "Polecenie" }));
+  open(true);
+  const button = await screen.findByRole("button", { name: "Zgłoś do publikacji" });
+  expect((button as HTMLButtonElement).disabled).toBe(true);
+  expect(screen.getByText(count === 0 ? "Brak testów — dodaj co najmniej jeden test przed publikacją" : "Nie potwierdzono liczby testów")).toBeTruthy();
+  fireEvent.click(button);
+  expect(vi.mocked(apiFetch).mock.calls.some(([url]) => url.endsWith("/publication"))).toBe(false);
 });
 
 it("withdraws publication from the right panel and makes the task editable again", async () => {
@@ -146,16 +164,13 @@ it.each(["light", "dark"])("shows all Figma editor placeholders in %s mode witho
   open(); fill();
   expect(screen.getByRole("region", { name: "Przypadki testowe" })).toBeTruthy();
   expect(screen.getByRole("region", { name: "Podpowiedzi" })).toBeTruthy();
-  for (const name of ["Gotowość zadania", "Publikacja"])
-    expect(screen.getByRole("region", { name: `${name} — placeholder` })).toBeTruthy();
+  expect(screen.getByRole("region", { name: "Gotowość zadania" })).toBeTruthy();
+  expect(screen.getByRole("region", { name: "Publikacja — placeholder" })).toBeTruthy();
   expect((screen.getByLabelText("Krótka teoria") as HTMLTextAreaElement).disabled).toBe(false);
   expect((screen.getByLabelText("Treść zadania") as HTMLTextAreaElement).disabled).toBe(false);
   expect(screen.queryByRole("button", { name: "Archiwizuj zadanie" })).toBeNull();
   for (const name of ["Podgląd", "Dodaj podpowiedź", "Wyślij do recenzji publicznej"])
     expect((screen.getByRole("button", { name }) as HTMLButtonElement).disabled).toBe(true);
-  for (const button of screen.getAllByRole("button", { name: "Przetestuj zadanie" })) {
-    expect((button as HTMLButtonElement).disabled).toBe(true); fireEvent.click(button);
-  }
   expect(apiFetch).not.toHaveBeenCalled();
   fireEvent.click(screen.getByRole("button", { name: "Utwórz zadanie" }));
   await screen.findByText("Lista zadań");

@@ -24,6 +24,26 @@ afterEach(() => { cleanup(); vi.restoreAllMocks(); vi.clearAllMocks(); vi.mocked
 const item = (id: number, overrides: Partial<TaskTest> = {}): TaskTest => ({ id, task_id: 7, position: id, name: `Test ${id}`, test_type: "INPUT_OUTPUT", config: { input_data: "", expected_output: "5\n" }, is_hidden: false, created_at: "", updated_at: "", ...overrides });
 function deferred<T>() { let resolve!: (value: T) => void; let reject!: (reason: unknown) => void; const promise = new Promise<T>((yes, no) => { resolve = yes; reject = no; }); return { promise, resolve, reject }; }
 const change = (label: string, value: string) => fireEvent.change(screen.getByLabelText(label), { target: { value } });
+
+it("updates readiness after loading and deleting the last saved test", async () => {
+  vi.spyOn(window, "confirm").mockReturnValue(true);
+  const count = vi.fn();
+  vi.mocked(testRequest).mockResolvedValueOnce([item(1)]).mockResolvedValueOnce(undefined).mockResolvedValueOnce([]);
+  render(<TaskTests taskId="7" readOnly={false} onReadinessChange={count} />);
+  expect(count).toHaveBeenLastCalledWith(null);
+  await screen.findByText("Test 1");
+  await waitFor(() => expect(count).toHaveBeenLastCalledWith(1));
+  fireEvent.click(screen.getByRole("button", { name: "Usuń" }));
+  await waitFor(() => expect(count).toHaveBeenLastCalledWith(0));
+});
+
+it("keeps readiness unknown when saved tests cannot be loaded", async () => {
+  const count = vi.fn();
+  vi.mocked(testRequest).mockRejectedValue(new Error("Brak połączenia"));
+  render(<TaskTests taskId="7" readOnly={false} onReadinessChange={count} />);
+  await screen.findByText("Brak połączenia");
+  expect(count).toHaveBeenLastCalledWith(null);
+});
 const addButton = () => screen.getByRole("button", { name: "Dodaj przypadek testowy" }) as HTMLButtonElement;
 const row = (name: string) => screen.getByText(name, { selector: "strong" }).closest(".editor-test-row") as HTMLElement;
 const names = () => [...document.querySelectorAll(".editor-test-row strong")].map(node => node.textContent);

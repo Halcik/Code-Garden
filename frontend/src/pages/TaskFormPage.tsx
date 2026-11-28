@@ -38,6 +38,7 @@ export default function TaskFormPage() {
   const [assigning, setAssigning] = useState(false);
   const [attempt, setAttempt] = useState(0);
   const [draftTests, setDraftTests] = useState<TestInput[]>([]);
+  const [testCount, setTestCount] = useState<number | null>(null);
   const [draftHints, setDraftHints] = useState<HintInput[]>([]);
   const [editingTest, setEditingTest] = useState(false);
   const [editingHint, setEditingHint] = useState(false);
@@ -45,6 +46,7 @@ export default function TaskFormPage() {
   const generation = useRef(0);
   const publicationLocked = ["PENDING_TEACHER_REVIEW", "PENDING_ADMIN_REVIEW", "PUBLISHED"].includes(form.status);
   const readOnly = archived || publicationLocked;
+  const publicationReady = Boolean(form.instructions.trim()) && testCount !== null && testCount > 0 && !editingTest;
   const hasUnsavedChanges = original !== null && Object.entries(original).some(([key, value]) =>
     String(value ?? "") !== String(form[key as keyof Form] ?? ""));
   function message(reason: unknown) {
@@ -139,6 +141,7 @@ export default function TaskFormPage() {
   }
   async function changePublication() {
     if (!taskId || archived || locked.current || hasUnsavedChanges) return;
+    if (form.status !== "PUBLISHED" && !publicationReady) return;
     locked.current = true; setSaving(true); setError("");
     const current = generation.current;
     try {
@@ -199,10 +202,10 @@ export default function TaskFormPage() {
                 <PythonCodeEditor value={form.starter_code} onChange={value => change("starter_code", value)} readOnly={saving || readOnly} />
               </Suspense>
             </section>
-            <TaskTests key={taskId || "new"} taskId={taskId} readOnly={saving || readOnly} onDraftChange={setDraftTests} onEditingChange={setEditingTest} />
+            <TaskTests key={taskId || "new"} taskId={taskId} readOnly={saving || readOnly} onDraftChange={setDraftTests} onEditingChange={setEditingTest} onReadinessChange={setTestCount} />
             <TaskHints key={`hints-${taskId || "new"}`} taskId={taskId} readOnly={saving || readOnly} onDraftChange={setDraftHints} onEditingChange={setEditingHint} />
           </div>
-          <aside className="editor-settings-column" aria-label="Ustawienia zadania"><TaskSettingsPlaceholders execution={<section className="admin-card editor-card" aria-label="Ustawienia wykonania">
+          <aside className="editor-settings-column" aria-label="Ustawienia zadania"><TaskSettingsPlaceholders instructions={form.instructions} testCount={testCount} execution={<section className="admin-card editor-card" aria-label="Ustawienia wykonania">
             <h2>Ustawienia wykonania</h2>
             {environmentError && <p role="alert">{environmentError}<button type="button" onClick={() => setAttempt(value => value + 1)}>Spróbuj ponownie</button></p>}
             <fieldset disabled={saving || readOnly}>
@@ -217,7 +220,7 @@ export default function TaskFormPage() {
             <p>{STATUSES[form.status as keyof typeof STATUSES]}</p>
             {publicationLocked && <p>Treść jest tylko do odczytu.{form.status === "PUBLISHED" && " Wycofaj zadanie do edycji przed wprowadzeniem zmian."}</p>}
             {hasUnsavedChanges && !publicationLocked && <p>Zapisz zmiany przed zgłoszeniem do publikacji.</p>}
-            {!archived && !["PENDING_TEACHER_REVIEW", "PENDING_ADMIN_REVIEW"].includes(form.status) && <button className="admin-button primary" type="button" disabled={saving || hasUnsavedChanges || !["READY", "CHANGES_REQUESTED_BY_TEACHER", "CHANGES_REQUESTED_BY_ADMIN", "PUBLISHED"].includes(form.status)} onClick={changePublication}>
+            {!archived && !["PENDING_TEACHER_REVIEW", "PENDING_ADMIN_REVIEW"].includes(form.status) && <button className="admin-button primary" type="button" disabled={saving || hasUnsavedChanges || (form.status !== "PUBLISHED" && !publicationReady) || !["READY", "CHANGES_REQUESTED_BY_TEACHER", "CHANGES_REQUESTED_BY_ADMIN", "PUBLISHED"].includes(form.status)} onClick={changePublication}>
               <EditorIcon name="Send" />{form.status === "PUBLISHED" ? "Wycofaj do edycji" : "Zgłoś do publikacji"}
             </button>}
           </>} publicationHistory={taskId && publicationStarted ? <AuthorPublicationHistory taskId={taskId} revision={attempt} /> : undefined} onArchive={taskId && !archived ? archive : undefined} busy={saving} archiving={archiving} /></aside>

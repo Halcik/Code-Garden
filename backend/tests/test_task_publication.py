@@ -42,10 +42,20 @@ def login(client, people, name):
     client.cookies.set(get_settings().cookie_name, create_access_token(people[name]))
 
 
-def new_task(client, people, status="READY"):
+@pytest.fixture(autouse=True)
+def publication_runner():
+    runner = SimpleNamespace(execution_deadline=lambda cpu: 10,
+        run_code=AsyncMock(return_value={"status": "completed", "stdout": "1"}))
+    app.dependency_overrides[get_judge0_service] = lambda: runner
+    yield runner
+    app.dependency_overrides.pop(get_judge0_service, None)
+
+
+def new_task(client, people, status="READY", with_tests=True):
     login(client, people, "author")
     response = client.post("/teacher/tasks", json=dict(title="Publication", topic="Python", difficulty="EASY",
-        task_type="STANDARD", status=status, instructions="Print a number", starter_code="print(1)"))
+        task_type="STANDARD", status=status, instructions="Print a number", starter_code="print(1)",
+        tests=[dict(name="Print one", test_type="INPUT_OUTPUT", config=dict(input_data="", expected_output="1"))] if with_tests else []))
     assert response.status_code == 201, response.text
     return response.json()["id"]
 
@@ -245,6 +255,71 @@ def test_publication_validation_and_catalog_visibility(client, people, db_engine
         assert db.get(Task, ready).status == TaskStatus.READY
 
 
+@pytest.mark.parametrize("status", ["READY", "CHANGES_REQUESTED_BY_TEACHER", "CHANGES_REQUESTED_BY_ADMIN"])
+def test_publication_requires_tests_without_changing_round(client, people, db_engine, status):
+    task_id = new_task(client, people, with_tests=False)
+    with Session(db_engine) as db:
+        db.get(Task, task_id).status = TaskStatus(status)
+        db.commit()
+    response = client.post(f"/teacher/tasks/{task_id}/publication")
+    assert response.status_code == 422
+    assert response.json()["detail"] == "Publication requires at least one test"
+    with Session(db_engine) as db:
+        task = db.get(Task, task_id)
+        assert task.status == TaskStatus(status)
+        assert task.publication_round == 0 and task.publication_submitted_at is None
+        assert db.scalar(select(func.count()).select_from(PublicationReview).where(PublicationReview.task_id == task_id)) == 0
+
+
+@pytest.mark.parametrize("stage,status,actor", [
+    ("teacher", TaskStatus.PENDING_TEACHER_REVIEW, "a"),
+    ("admin", TaskStatus.PENDING_ADMIN_REVIEW, "admin"),
+])
+def test_legacy_review_without_tests_cannot_be_accepted(client, people, db_engine, stage, status, actor):
+    task_id = new_task(client, people, with_tests=False)
+    with Session(db_engine) as db:
+        task = db.get(Task, task_id)
+        task.status = status; task.publication_round = 1
+        db.commit()
+    login(client, people, actor)
+    assert decide(client, task_id, stage).status_code == 422
+    with Session(db_engine) as db:
+        assert db.get(Task, task_id).status == status
+        assert db.scalar(select(func.count()).select_from(PublicationReview).where(PublicationReview.task_id == task_id)) == 0
+    assert decide(client, task_id, stage, "CHANGES_REQUESTED").status_code == 200
+
+
+def test_published_task_can_be_automatically_passed(client, people):
+    task_id = new_task(client, people, with_tests=False)
+    base = f"/teacher/tasks/{task_id}"
+    assert client.post(base + "/publication").status_code == 422
+    assert client.post(base + "/tests", json=dict(name="Print one", test_type="INPUT_OUTPUT",
+        config=dict(input_data="", expected_output="1"))).status_code == 201
+    assert client.post(base + "/publication").status_code == 200
+    login(client, people, "a"); assert decide(client, task_id).status_code == 200
+    login(client, people, "admin"); assert decide(client, task_id, "admin").json()["status"] == "PUBLISHED"
+    login(client, people, "student")
+    path = f"/student/tasks/{task_id}"
+    saved = client.put(path + "/draft", json={"source_code": "print(1)"})
+    checked = client.post(path + "/check", json={"source_code": "print(1)", "revision": saved.json()["revision"]})
+    assert checked.status_code == 200, checked.text
+    assert checked.json()["all_passed"] is True
+    assert checked.json()["total"] == 1
+    submitted = client.post(path + "/submissions", json={"revision": saved.json()["revision"]})
+    assert submitted.status_code == 201, submitted.text
+    assert submitted.json()["submission"]["all_passed"] is True
+
+
+def test_publication_rejects_invalid_stored_test(client, people, db_engine):
+    task_id = new_task(client, people)
+    with Session(db_engine) as db:
+        db.get(Task, task_id).tests[0].config = {"input_data": "", "expected_output": ""}
+        db.commit()
+    response = client.post(f"/teacher/tasks/{task_id}/publication")
+    assert response.status_code == 422
+    assert response.json()["detail"] == "Publication requires valid test configurations"
+
+
 def test_public_practice_global_claim_privacy_and_continuity(client, people, db_engine):
     task_id = publish(client, people)
     runner = SimpleNamespace(execution_deadline=lambda cpu: 10, run_code=AsyncMock(return_value={"status": "completed", "stdout": "1"}))
@@ -365,7 +440,7 @@ def test_concurrent_publication_decisions_are_not_overwritten(client, people, db
 
 @pytest.fixture
 def private_publication_history(client, people):
-    task_id = new_task(client, people)
+    task_id = new_task(client, people, with_tests=False)
     base = f"/teacher/tasks/{task_id}"
     tests = [
         dict(name="Visible example", test_type="INPUT_OUTPUT", is_hidden=False,

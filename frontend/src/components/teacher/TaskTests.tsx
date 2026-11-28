@@ -77,7 +77,7 @@ function TestForm({ initial, busy, save, close }: { initial: TaskTest | null; bu
     </fieldset>
   </form>;
 }
-export default function TaskTests({ taskId, readOnly, onDraftChange, onEditingChange, providedTests, hideActions = false }: { taskId?: string; readOnly: boolean; onDraftChange?: (items: TestInput[]) => void; onEditingChange?: (editing: boolean) => void; providedTests?: TaskTest[]; hideActions?: boolean }) {
+export default function TaskTests({ taskId, readOnly, onDraftChange, onEditingChange, onReadinessChange, providedTests, hideActions = false }: { taskId?: string; readOnly: boolean; onDraftChange?: (items: TestInput[]) => void; onEditingChange?: (editing: boolean) => void; onReadinessChange?: (count: number | null) => void; providedTests?: TaskTest[]; hideActions?: boolean }) {
   const { retrySession } = useAuth();
   const [tests, setTests] = useState<TaskTest[]>([]);
   const [loading, setLoading] = useState(Boolean(taskId));
@@ -89,6 +89,9 @@ export default function TaskTests({ taskId, readOnly, onDraftChange, onEditingCh
   const lock = useRef(false);
   const generation = useRef(0);
   const sensors = useListSensors();
+  useEffect(() => {
+    onReadinessChange?.(loading || failed || busy ? null : tests.length);
+  }, [tests, loading, failed, busy, onReadinessChange]);
   function changeDraft(items: TaskTest[]) {
     setTests(items);
     onDraftChange?.(items.map(({ name, test_type, config, is_hidden }) => ({ name, test_type, config, is_hidden })));
