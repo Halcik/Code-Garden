@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { Link, MemoryRouter, Route, Routes } from "react-router-dom";
 import TeacherSubmissionsPage from "./TeacherSubmissionsPage";
@@ -169,7 +169,15 @@ it("starts a different student's history at the newest page", async () => {
 });
 
 it("keeps student notes and unsaved edits across unclaimed history pages and versions", async () => {
-  vi.mocked(apiFetch).mockImplementation(longHistoryServer(true));
+  const server = longHistoryServer(true);
+  let releasePage!: () => void;
+  const pendingPage = new Promise<void>(resolve => { releasePage = resolve; });
+  vi.mocked(apiFetch).mockImplementation(async path => {
+    if (path.includes("/students/3/submissions?") && new URL(path, "http://localhost").searchParams.get("offset") === "25") {
+      await pendingPage;
+    }
+    return server(path);
+  });
   mount(true);
   const note = await screen.findByLabelText("Twoja notatka") as HTMLTextAreaElement;
   await screen.findByDisplayValue("Notatka o uczniu");
@@ -178,9 +186,15 @@ it("keeps student notes and unsaved edits across unclaimed history pages and ver
   await screen.findByDisplayValue("print(122)");
   expect(note.value).toBe("Niezapisana notatka");
   fireEvent.click(screen.getByRole("button", { name: "Starsze wersje" }));
-  await screen.findByRole("button", { name: /^Wersja 98/ });
+  await screen.findByText("Ładowanie historii rozwiązań…");
   expect(screen.getByLabelText("Twoja notatka")).toBe(note);
   expect(note.value).toBe("Niezapisana notatka");
+  expect((screen.getByRole("button", { name: "Starsze wersje" }) as HTMLButtonElement).disabled).toBe(true);
+  fireEvent.change(note, { target: { value: "Dopisane podczas ładowania" } });
+  await act(async () => { releasePage(); });
+  await screen.findByRole("button", { name: /^Wersja 98/ });
+  expect(screen.getByLabelText("Twoja notatka")).toBe(note);
+  expect(note.value).toBe("Dopisane podczas ładowania");
   expect(vi.mocked(apiFetch).mock.calls.filter(([url]) => url.endsWith("/note"))).toHaveLength(1);
 });
 

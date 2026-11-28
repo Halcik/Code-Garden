@@ -84,6 +84,7 @@ function TeacherSubmissionsWorkspace() {
 
   useEffect(() => {
     const controller = new AbortController();
+    // Keep history and unsaved notes mounted during pagination; the workspace key resets them on task/student changes.
     setLoading(true); setError(""); setDetail(null); setSelected(null); setList(null);
     Promise.all([getTask(taskId, controller.signal, true), studentId
       ? submissionHistory(taskId, studentId, offset, controller.signal) : listSubmissions(taskId, offset, controller.signal)])
