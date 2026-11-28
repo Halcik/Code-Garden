@@ -31,7 +31,7 @@ Wszystkie endpointy wymagają aktywnego, zatwierdzonego `TEACHER` i ustawiają `
 | --- | --- |
 | `/teacher/submissions?q=&task_id=&sort=newest&limit=25&offset=0` | Centralna kolejka: `{items: [{student, task, submission_count, used_hint_count, latest_submission}], tasks, total, limit, offset}` |
 | `/teacher/tasks/{task_id}/submissions?limit=25&offset=0` | `{items: [{student, submission_count, latest_submission}], total, limit, offset}` |
-| `/teacher/tasks/{task_id}/students/{student_id}/submissions` | `{student: student lub null, items: [summary]}` |
+| `/teacher/tasks/{task_id}/students/{student_id}/submissions?limit=25&offset=0` | `{student: student lub null, items: [summary], total, limit, offset}` |
 | `/teacher/submissions/{submission_id}` | Szczegóły opisane poniżej |
 
 `student` zawiera `id`, `login`, `status`. Dane konta są bieżącymi metadanymi, a nie snapshotem nazwy użytkownika. Nieaktywne konta pozostają widoczne; istniejące klucze obce `RESTRICT` chronią konta powiązane z submissions przed usunięciem.
@@ -61,6 +61,14 @@ Lista i historia używają istniejącego `owned_task`, sprawdzającego jednocze�
 Główna ścieżka: **Prace uczniów → kolejka oceniania → rozwiązanie ucznia → wersja**. Osobna pozycja bocznego menu otwiera `/teacher/submissions`; szczegóły mają adres `/teacher/submissions/tasks/{task_id}/students/{student_id}`, więc zakładka pozostaje aktywna. Kolejka obejmuje wszystkie zadania zalogowanego nauczyciela, pokazuje najnowszą wersję dla każdej pary uczeń–zadanie, liczbę wersji, liczbę użytych podpowiedzi i wynik testów. Wyszukiwanie ucznia/zadania, filtr zadania, sortowanie i paginacja działają w backendzie. Dodatkowe wejście ze strony zadania pozostaje dostępne.
 
 Lista pokazuje tylko uczniów z formalnym submission: login, liczbę wersji, datę i wynik najnowszej wersji. Jest stronicowana. Wersje są uporządkowane malejąco według numeru; najnowsza otwiera się domyślnie. Wybór wersji pobiera tylko jej szczegóły. Poprzedni kod jest usuwany z widoku podczas ładowania; anulowanie i sprawdzenie sygnału chronią przed spóźnioną odpowiedzią.
+
+Historia jednego ucznia również jest stronicowana: domyślnie 25 wersji, limit
+1–100 i offset od 0. Licznik `total` obejmuje tylko wersje dostępne zalogowanemu
+nauczycielowi. SQL stosuje `LIMIT`/`OFFSET` przed serializacją, a recenzje są
+pobierane wyłącznie dla identyfikatorów z bieżącej strony. Panel historii ma
+przyciski „Starsze wersje” i „Nowsze wersje” oraz zakres pozycji. Zmiana ucznia
+lub zadania otwiera historię od najnowszej strony. Regresja obejmuje 123 dostępne
+wersje i dodatkowe wersje niedostępne temu nauczycielowi.
 
 Kod prezentuje istniejący lokalny Monaco z `readOnly` i `domReadOnly`, bez zapisu. Podsumowanie pokazuje datę, numer wersji, zaliczone i niezaliczone testy, `all_passed` oraz liczbę podpowiedzi.
 

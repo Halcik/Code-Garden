@@ -1,4 +1,5 @@
 """KAN-38: ownership, immutable snapshots and student/teacher separation."""
+from datetime import datetime, timedelta, timezone
 import pytest
 from sqlalchemy import select, update, event
 from sqlalchemy.orm import Session
@@ -6,8 +7,76 @@ from app.models.solution import Submission
 from app.models.solution import SolutionTestResult
 from app.models.task import Task, TaskTest, TaskHint
 from app.models.user import User, UserRole, TeacherApproval, AccountStatus
+from app.models.review import SubmissionReview
 from test_execution_integration import actors, login, create
 from test_solution_submissions import work, save, submit
+
+
+def test_history_pages_more_than_one_hundred_versions_and_only_loads_page_reviews(client, work, actors, db_engine, monkeypatch):
+    from app.api import teacher_submissions
+    _, task_id, _ = work
+    with Session(db_engine) as db:
+        other = User(login=f"private_history_reviewer_{task_id}", role=UserRole.TEACHER,
+            email=f"private_history_{task_id}@example.com", password_hash="unused", teacher_approval=TeacherApproval.APPROVED)
+        db.add(other); db.flush()
+        versions = {}
+        for version in range(130, 0, -1):
+            row = Submission(student_id=actors['STUDENT'], task_id=task_id, version=version,
+                source_code='HISTORY_CODE_SENTINEL' * 100,
+                reviewer_teacher_id=actors['TEACHER'] if version <= 123 else other.id,
+                # Deliberately oppose timestamp/id order to version order.
+                submitted_at=datetime(2026, 1, 1, tzinfo=timezone.utc) + timedelta(seconds=130-version),
+                summary=dict(passed_tests=1, failed_tests=0, total_tests=1, all_passed=True))
+            db.add(row); db.flush(); versions[version] = row.id
+        for version in (123, 23, 1):
+            db.add(SubmissionReview(submission_id=versions[version], reviewed_by=actors['TEACHER'],
+                decision='ACCEPTED', feedback=f'Feedback for {version}'))
+        db.commit()
+    login(client, actors, 'TEACHER')
+    url = f'/teacher/tasks/{task_id}/students/{actors["STUDENT"]}/submissions'
+    batches, queries = [], []
+    original = teacher_submissions.review_map
+    def reviews(db, ids):
+        batches.append(list(ids))
+        return original(db, ids)
+    def capture(_connection, _cursor, statement, *_args):
+        queries.append(statement)
+    monkeypatch.setattr(teacher_submissions, 'review_map', reviews)
+    event.listen(db_engine, 'before_cursor_execute', capture)
+    try:
+        for params, expected in [
+            ({}, list(range(123, 98, -1))),
+            ({'limit': 25, 'offset': 25}, list(range(98, 73, -1))),
+            ({'limit': 100}, list(range(123, 23, -1))),
+            ({'offset': 100}, list(range(23, 0, -1))),
+            ({'offset': 1000}, []),
+        ]:
+            response = client.get(url, params=params)
+            assert response.status_code == 200, response.text
+            assert response.headers['cache-control'] == 'no-store'
+            data = response.json()
+            assert data['total'] == 123 and data['limit'] == params.get('limit', 25)
+            assert data['offset'] == params.get('offset', 0) and data['student']['id'] == actors['STUDENT']
+            assert [item['version'] for item in data['items']] == expected
+            assert batches[-1] == [versions[version] for version in expected]
+            assert 'source_code' not in response.text and 'HISTORY_CODE_SENTINEL' not in response.text
+            for item in data['items']:
+                if item['version'] in (123, 23, 1):
+                    assert item['review']['feedback'] == f'Feedback for {item["version"]}'
+        selects = [query for query in queries if query.startswith('SELECT submissions.id, submissions.version')]
+        assert len(selects) == 5
+        assert all('LIMIT' in query and 'OFFSET' in query for query in selects)
+        assert all('submissions.source_code' not in query for query in queries)
+    finally:
+        event.remove(db_engine, 'before_cursor_execute', capture)
+
+
+@pytest.mark.parametrize('params', [{'limit': 0}, {'limit': 101}, {'limit': -1}, {'offset': -1}, {'limit': 'bad'}])
+def test_history_rejects_unbounded_or_invalid_page_parameters(client, work, actors, params):
+    _, task_id, _ = work
+    login(client, actors, 'TEACHER')
+    response = client.get(f'/teacher/tasks/{task_id}/students/{actors["STUDENT"]}/submissions', params=params)
+    assert response.status_code == 422
 
 
 def test_teacher_history_and_snapshots(client, work, actors, db_engine):
@@ -58,7 +127,7 @@ def test_teacher_history_and_snapshots(client, work, actors, db_engine):
         db.commit()
     assert client.get(f"/teacher/submissions/{first_id}").json() == before
     assert runner.run_code.await_count == 4  # Viewing never executes code.
-    assert client.get(base + "/students/999999/submissions").json() == {'student': None, 'items': []}
+    assert client.get(base + "/students/999999/submissions").json() == {'student': None, 'items': [], 'total': 0, 'limit': 25, 'offset': 0}
 
 
 def test_idor_and_roles(client, work, actors, db_engine):

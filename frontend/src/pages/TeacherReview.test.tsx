@@ -23,7 +23,7 @@ async function server(path: string, options?: RequestInit): Promise<Response> {
     reviews[id] = { status: body.decision, feedback: body.feedback, reviewed_at: "2026-11-03T13:00:00Z" };
     return Response.json(reviews[id]);
   }
-  if (path.includes("/students/")) return Response.json({ student, items: versions.map(v => ({ ...v, review: reviews[v.id] })) });
+  if (path.includes("/students/")) return Response.json({ student, items: versions.map(v => ({ ...v, review: reviews[v.id] })), total: versions.length, limit: 25, offset: 0 });
   if (path.endsWith("/task")) return Response.json({ id: currentTask(), title: "Zadanie", description: "", instructions: "Polecenie" });
   if (path.startsWith("/teacher/submissions/")) {
     const id = Number(path.split("/").at(-1));

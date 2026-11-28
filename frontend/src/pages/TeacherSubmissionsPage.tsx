@@ -60,6 +60,11 @@ function TestResult({ test }: { test: TestSnapshot }) {
 }
 
 export default function TeacherSubmissionsPage() {
+  const { taskId, studentId } = useParams();
+  return <TeacherSubmissionsWorkspace key={`${taskId}:${studentId ?? ""}`} />;
+}
+
+function TeacherSubmissionsWorkspace() {
   const { taskId = "", studentId } = useParams();
   const fromQueue = useLocation().pathname.startsWith("/teacher/submissions");
   const { theme } = useTheme();
@@ -81,11 +86,17 @@ export default function TeacherSubmissionsPage() {
     const controller = new AbortController();
     setLoading(true); setError(""); setDetail(null); setHistory(null); setSelected(null); setList(null);
     Promise.all([getTask(taskId, controller.signal, true), studentId
-      ? submissionHistory(taskId, studentId, controller.signal) : listSubmissions(taskId, offset, controller.signal)])
+      ? submissionHistory(taskId, studentId, offset, controller.signal) : listSubmissions(taskId, offset, controller.signal)])
       .then(([nextTask, data]) => {
         if (controller.signal.aborted) return;
         setTask(nextTask);
-        if ("student" in data) { setHistory(data); setSelected(data.items[0]?.id ?? null); }
+        if ("student" in data) {
+          if (data.total > 0 && offset >= data.total) {
+            setOffset(Math.floor((data.total - 1) / data.limit) * data.limit);
+            return;
+          }
+          setHistory(data); setSelected(data.items[0]?.id ?? null);
+        }
         else setList(data);
       }).catch(reason => { if (!controller.signal.aborted) setError(reason.message); })
       .finally(() => { if (!controller.signal.aborted) setLoading(false); });
@@ -153,7 +164,13 @@ export default function TeacherSubmissionsPage() {
           {[["Uczeń", detail.student.login], ["Wersja", detail.version], ["Wysłano", date(detail.submitted_at)], ["Zaliczone", `${detail.passed_tests} z ${detail.total_tests}`],
             ["Podpowiedzi", `${detail.used_hints.length} z ${Math.max(detail.total_hints ?? detail.used_hints.length, detail.used_hints.length)}`], ["Weryfikacja", REVIEW_LABELS[detail.review?.status ?? "PENDING"]]].map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl></section>}
         <section className="admin-card submission-panel"><h2>Przesłane rozwiązania</h2>{history.items.map(version => <button key={version.id} className="submission-version" aria-pressed={selected === version.id} onClick={() => setSelected(version.id)}>
-          <strong>Wersja {version.version}</strong><span>{version.passed_tests} / {version.total_tests} testów · {date(version.submitted_at)}</span><span>{REVIEW_LABELS[version.review?.status ?? "PENDING"]}</span></button>)}</section>
+          <strong>Wersja {version.version}</strong><span>{version.passed_tests} / {version.total_tests} testów · {date(version.submitted_at)}</span><span>{REVIEW_LABELS[version.review?.status ?? "PENDING"]}</span></button>)}
+          <nav className="admin-pagination submission-history-pagination" aria-label="Strony historii rozwiązań">
+            <button className="admin-button" disabled={history.offset === 0} onClick={() => setOffset(Math.max(0, history.offset - history.limit))}>Nowsze wersje</button>
+            <span>{history.offset + 1}–{history.offset + history.items.length} z {history.total}</span>
+            <button className="admin-button" disabled={history.offset + history.limit >= history.total} onClick={() => setOffset(history.offset + history.limit)}>Starsze wersje</button>
+          </nav>
+        </section>
         {history.student && history.items.some(version => version.reviewer_teacher_id !== null) && <TeacherStudentNote key={history.student.id} studentId={history.student.id} />}
       </aside></div>}
   </>;

@@ -19,6 +19,9 @@
 .teacher-layout .submission-return-button { background: var(--color-error-surface); border-color: var(--color-error); color: var(--color-error); }
 .submission-return-icon { width: 15px; height: 15px; flex-shrink: 0; background: currentColor; mask-repeat: no-repeat; mask-position: center; mask-size: contain; }
 .submission-panel { padding: 20px; display: flex; flex-direction: column; gap: 16px; box-shadow: var(--shadow-student-material); }
+.submission-history-pagination { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); padding: 12px 0 0; }
+.submission-history-pagination span { grid-column: 1 / -1; grid-row: 1; text-align: center; }
+.submission-history-pagination .admin-button { min-width: 0; padding: 8px; white-space: normal; }
 .submission-panel-title, .submission-facts div { display: flex; justify-content: space-between; gap: 12px; align-items: center; }
 .submission-facts { display: flex; flex-direction: column; gap: 16px; margin: 0; }
 .submission-facts dt { color: var(--color-text-muted); }

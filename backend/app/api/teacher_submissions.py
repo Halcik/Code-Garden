@@ -107,17 +107,21 @@ def students(task_id: int, response: Response, limit: int = Query(25, ge=1, le=1
 
 @router.get("/tasks/{task_id}/students/{student_id}/submissions", response_model=SubmissionHistory)
 def history(task_id: int, student_id: int, response: Response,
+            limit: int = Query(25, ge=1, le=100), offset: int = Query(0, ge=0),
             author: User = Depends(teacher), db: Session = Depends(get_db)):
     response.headers["Cache-Control"] = "no-store"
     ensure_submission_task(db, task_id, author.id)
-    rows = list(db.scalars(select(Submission).where(Submission.task_id == task_id,
-        Submission.student_id == student_id, submission_access(author.id)).options(load_only(Submission.id, Submission.version,
-            Submission.summary, Submission.submitted_at, Submission.reviewer_teacher_id, Submission.is_catalog_submission)).order_by(Submission.version.desc())))
+    filters = [Submission.task_id == task_id, Submission.student_id == student_id, submission_access(author.id)]
+    total = db.scalar(select(func.count()).select_from(Submission).where(*filters))
+    rows = list(db.scalars(select(Submission).where(*filters).options(load_only(Submission.id, Submission.version,
+            Submission.summary, Submission.submitted_at, Submission.reviewer_teacher_id, Submission.is_catalog_submission))
+        .order_by(Submission.version.desc()).limit(limit).offset(offset)))
     # Do not expose unrelated accounts through a guessed student ID.
-    user = db.get(User, student_id) if rows else None
+    user = db.get(User, student_id) if total else None
     reviews = review_map(db, [row.id for row in rows])
     return dict(student=student_data(user) if user else None,
-                items=[public_submission(row, reviews.get(row.id)) for row in rows])
+                items=[public_submission(row, reviews.get(row.id)) for row in rows],
+                total=total, limit=limit, offset=offset)
 
 
 @router.get("/submissions/{submission_id}", response_model=SubmissionDetail)

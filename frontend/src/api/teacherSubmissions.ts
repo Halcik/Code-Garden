@@ -6,7 +6,7 @@ export type Version = { reviewer_teacher_id?: number | null; is_catalog_submissi
 export type SubmissionStudent = { id: number; login: string; status: string };
 export type SubmissionList = { items: { student: SubmissionStudent; submission_count: number;
   latest_submission: Version }[]; total: number; limit: number; offset: number };
-export type SubmissionHistory = { student: SubmissionStudent | null; items: Version[] };
+export type SubmissionHistory = { student: SubmissionStudent | null; items: Version[]; total: number; limit: number; offset: number };
 export type TestSnapshot = { number: number; definition: { name?: string; test_type?: string;
   is_hidden?: boolean; config?: Record<string, unknown> }; result: { status?: string;
   details?: { actual_output?: string; actual_result?: unknown; has_actual_result?: boolean;
@@ -24,8 +24,8 @@ async function read<T>(path: string, signal: AbortSignal): Promise<T> {
 }
 export const listSubmissions = (task: string, offset: number, signal: AbortSignal) =>
   read<SubmissionList>(`tasks/${task}/submissions?offset=${offset}`, signal);
-export const submissionHistory = (task: string, student: string, signal: AbortSignal) =>
-  read<SubmissionHistory>(`tasks/${task}/students/${student}/submissions`, signal);
+export const submissionHistory = (task: string, student: string, offset: number, signal: AbortSignal) =>
+  read<SubmissionHistory>(`tasks/${task}/students/${student}/submissions?limit=25&offset=${offset}`, signal);
 export const submissionDetail = (id: number, signal: AbortSignal) => read<SubmissionDetail>(`submissions/${id}`, signal);
 
 export type SubmissionQueue = Omit<SubmissionList, "items"> & { tasks: { id: number; title: string; topic: string }[];

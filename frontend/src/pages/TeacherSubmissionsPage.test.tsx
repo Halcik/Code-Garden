@@ -1,6 +1,6 @@
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { MemoryRouter, Route, Routes } from "react-router-dom";
+import { Link, MemoryRouter, Route, Routes } from "react-router-dom";
 import TeacherSubmissionsPage from "./TeacherSubmissionsPage";
 import { apiFetch } from "../api/client";
 
@@ -20,7 +20,7 @@ beforeEach(() => {
   structuralConfig = {};
   vi.mocked(apiFetch).mockReset().mockImplementation(async path => {
     if (failure) return Response.json({}, { status: failure });
-    if (path.includes("/students/")) return Response.json({ student, items: empty ? [] : [v2, v1] });
+    if (path.includes("/students/")) return Response.json({ student, items: empty ? [] : [v2, v1], total: empty ? 0 : 2, limit: 25, offset: 0 });
     if (path.includes("submissions?")) return Response.json({ items: empty ? [] : [{ student, submission_count: 2, latest_submission: v2 }], total: empty ? 0 : 1, limit: 25, offset: 0 });
     if (path.endsWith("/task")) return Response.json({ id: 7, title: "Pętle", instructions: "Wypisz liczby od 1 do 10, używając pętli for." });
     if (path.startsWith("/teacher/submissions/")) {
@@ -106,4 +106,63 @@ it("handles detail errors while keeping version navigation available", async () 
   expect(await screen.findByText("Nie znaleziono rozwiązania lub nie masz do niego dostępu.")).toBeTruthy();
   expect(screen.queryByLabelText("Kod rozwiązania")).toBeNull();
   expect(screen.getByRole("button", { name: /Wersja 2/ })).toBeTruthy();
+});
+
+function longHistoryServer() {
+  const versions = Array.from({ length: 123 }, (_, index) => ({ ...v1, version: 123-index,
+    id: 1000+123-index, reviewer_teacher_id: null }));
+  let currentStudent = student;
+  return async (path: string) => {
+    if (path.endsWith("/task")) return Response.json({ id: 7, title: "Pętle", instructions: "Polecenie" });
+    if (path.includes("/students/")) {
+      currentStudent = { ...student, id: Number(path.match(/\/students\/(\d+)/)?.[1]) };
+      const offset = Number(new URL(path, "http://localhost").searchParams.get("offset"));
+      return Response.json({ student: currentStudent, items: versions.slice(offset, offset+25), total: versions.length, limit: 25, offset });
+    }
+    if (path.startsWith("/teacher/submissions/")) {
+      const version = versions.find(item => path.endsWith(`/${item.id}`))!;
+      return Response.json({ ...version, task_id: 7, student: currentStudent, source_code: `print(${version.version})`,
+        total_hints: 0, used_hints: [], test_results: [] });
+    }
+    return Response.json({ id: 7, title: "Pętle", instructions: "Polecenie" });
+  };
+}
+
+it("pages through 123 versions and loads only the selected page", async () => {
+  vi.mocked(apiFetch).mockImplementation(longHistoryServer());
+  mount(true);
+  expect(await screen.findByRole("button", { name: /^Wersja 123/ })).toBeTruthy();
+  expect((await screen.findByLabelText("Kod rozwiązania") as HTMLTextAreaElement).value).toBe("print(123)");
+  expect(screen.getAllByRole("button", { name: /^Wersja \d+/ })).toHaveLength(25);
+  expect((screen.getByRole("button", { name: "Nowsze wersje" }) as HTMLButtonElement).disabled).toBe(true);
+  for (const first of [98, 73, 48, 23]) {
+    fireEvent.click(screen.getByRole("button", { name: "Starsze wersje" }));
+    await screen.findByRole("button", { name: new RegExp(`^Wersja ${first}`) });
+  }
+  expect((await screen.findByLabelText("Kod rozwiązania") as HTMLTextAreaElement).value).toBe("print(23)");
+  const navigation = within(screen.getByRole("navigation", { name: "Strony historii rozwiązań" }));
+  expect(navigation.getByText("101–123 z 123")).toBeTruthy();
+  expect(screen.getAllByRole("button", { name: /^Wersja \d+/ })).toHaveLength(23);
+  expect((navigation.getByRole("button", { name: "Starsze wersje" }) as HTMLButtonElement).disabled).toBe(true);
+  fireEvent.click(navigation.getByRole("button", { name: "Nowsze wersje" }));
+  await screen.findByRole("button", { name: /^Wersja 48/ });
+  const requests = vi.mocked(apiFetch).mock.calls.filter(([url]) => url.includes("/students/"));
+  expect(requests.map(([url]) => Number(new URL(url, "http://localhost").searchParams.get("offset")))).toEqual([0, 25, 50, 75, 100, 75]);
+  expect(requests.every(([url]) => new URL(url, "http://localhost").searchParams.get("limit") === "25")).toBe(true);
+});
+
+it("starts a different student's history at the newest page", async () => {
+  vi.mocked(apiFetch).mockImplementation(longHistoryServer());
+  render(<MemoryRouter initialEntries={["/teacher/tasks/7/students/3/submissions"]}>
+    <Link to="/teacher/tasks/7/students/4/submissions">Inny uczeń</Link>
+    <Routes><Route path="/teacher/tasks/:taskId/students/:studentId/submissions" element={<TeacherSubmissionsPage />} /></Routes>
+  </MemoryRouter>);
+  await screen.findByRole("button", { name: /^Wersja 123/ });
+  fireEvent.click(screen.getByRole("button", { name: "Starsze wersje" }));
+  await screen.findByRole("button", { name: /^Wersja 98/ });
+  fireEvent.click(screen.getByRole("link", { name: "Inny uczeń" }));
+  await screen.findByRole("button", { name: /^Wersja 123/ });
+  const requests = vi.mocked(apiFetch).mock.calls.filter(([url]) => url.includes("/students/4/submissions"));
+  expect(requests).toHaveLength(1);
+  expect(new URL(requests[0][0], "http://localhost").searchParams.get("offset")).toBe("0");
 });
