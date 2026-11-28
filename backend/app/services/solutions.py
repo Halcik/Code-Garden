@@ -36,6 +36,11 @@ def locked_draft(db, draft_id):
                      .execution_options(populate_existing=True))
 
 
+def ensure_current_draft(draft, revision, source):
+    if draft.revision != revision or draft.source_code != source:
+        raise HTTPException(409, "Draft changed. Save and retry.", headers={"Cache-Control": "no-store"})
+
+
 def save_code(db, draft, source, revision=None):
     draft = locked_draft(db, draft.id)
     if revision is not None and revision != draft.revision:

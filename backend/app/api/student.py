@@ -185,8 +185,11 @@ async def check_student_solution(task_id: int, payload: CheckRequest, response: 
     runtime = captured_runtime(task)
     draft = solutions.draft_for(db, user.id, task)
     if payload.revision is None:
+        # Legacy contract: save the supplied code first, then check that revision.
         draft = solutions.save_code(db, draft, payload.source_code)
     draft = solutions.locked_draft(db, draft.id)
+    revision = draft.revision if payload.revision is None else payload.revision
+    solutions.ensure_current_draft(draft, revision, payload.source_code)
     # Count each check attempt; completion only replaces the newest check.
     draft.check_count += 1
     check_number, draft_id = draft.check_count, draft.id
@@ -195,10 +198,15 @@ async def check_student_solution(task_id: int, payload: CheckRequest, response: 
         result = await check_solution(runtime, tests, payload.source_code, service)
     except Judge0Error as exc:
         raise HTTPException(exc.status_code, exc.message, headers={"Cache-Control": "no-store"}) from None
-    draft = solutions.locked_draft(db, draft_id)
-    if draft.check_count == check_number:
-        solutions.store_check(db, draft, tests, result, payload.source_code)
-    db.commit()
+    try:
+        draft = solutions.locked_draft(db, draft_id)
+        solutions.ensure_current_draft(draft, revision, payload.source_code)
+        if draft.check_count == check_number:
+            solutions.store_check(db, draft, tests, result, payload.source_code)
+        db.commit()
+    except Exception:
+        db.rollback()
+        raise
     return result
 
 
@@ -230,8 +238,7 @@ async def submit_solution(task_id: int, payload: SubmitRequest, response: Respon
         raise HTTPException(exc.status_code, exc.message, headers={"Cache-Control": "no-store"}) from None
     try:
         draft = solutions.locked_draft(db, draft_id)
-        if draft.revision != payload.revision or draft.source_code != source:
-            raise HTTPException(409, "Draft changed. Save and retry.")
+        solutions.ensure_current_draft(draft, payload.revision, source)
         if draft.next_version != next_version:
             raise HTTPException(409, "Another submission was saved. Refresh before submitting again.")
         # Recheck availability after remote execution, before storing a snapshot.
