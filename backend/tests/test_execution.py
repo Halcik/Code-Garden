@@ -132,6 +132,38 @@ def test_unconfigured_version():
     assert error.value.status_code == 503
 
 
+@pytest.mark.parametrize("phase,pending", [("unconfigured", False), ("discovery", False),
+    ("post_timeout", True), ("poll_timeout", True), ("rejected", False), ("completed", False)])
+def test_remote_job_state_distinguishes_uncertain_work_from_safe_release(phase, pending, monkeypatch):
+    from app.services.execution_context import ExecutionState, execution_state
+    state = ExecutionState()
+    context_token = execution_state.set(state)
+    def handler(request):
+        if request.url.path == "/languages":
+            if phase == "discovery":
+                raise httpx.ConnectTimeout("offline")
+            return httpx.Response(200, json=[{"id": 13, "name": "Python 3.13"}])
+        if request.method == "POST":
+            if phase == "post_timeout":
+                raise httpx.ReadTimeout("unknown whether accepted")
+            if phase == "rejected":
+                return httpx.Response(422, json={})
+            return httpx.Response(201, json={"token": "job"})
+        return httpx.Response(200, json={"status": {"id": 1 if phase == "poll_timeout" else 3}, "exit_code": 0})
+    service = Judge0Service(settings(), httpx.MockTransport(handler))
+    if phase == "poll_timeout":
+        monkeypatch.setattr(service, "execution_deadline", lambda cpu: .02)
+    try:
+        if phase == "completed":
+            run(service)
+        else:
+            with pytest.raises(Judge0Error):
+                run(service, "3.99" if phase == "unconfigured" else "3.13")
+        assert state.pending_job is pending
+    finally:
+        execution_state.reset(context_token)
+
+
 @pytest.mark.parametrize("invalid", [False, True])
 def test_judge0_ruby_base64_line_wrapping(invalid):
     text = "hello\n" * 30
@@ -163,7 +195,7 @@ def endpoint():
     from app.models.user import UserRole, AccountStatus, TeacherApproval
     user = SimpleNamespace(id=1, role=UserRole.STUDENT, status=AccountStatus.ACTIVE, teacher_approval=TeacherApproval.APPROVED)
     task = SimpleNamespace(python_version="3.12", time_limit_seconds=3, memory_limit_mb=64)
-    db = SimpleNamespace(scalar=lambda query: task)
+    db = SimpleNamespace(scalar=lambda query: task, rollback=lambda: None)
     service = SimpleNamespace(run_code=AsyncMock(return_value={"status": "completed", "stdout": "hello"}))
     app.dependency_overrides[get_current_user] = lambda: user
     app.dependency_overrides[get_db] = lambda: db

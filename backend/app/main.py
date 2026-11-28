@@ -17,7 +17,7 @@ settings = get_settings()
 app = FastAPI(title="Code Garden Auth", version="0.1.0")
 app.add_middleware(CORSMiddleware, allow_origins=settings.cors_origins,
                    allow_credentials=True, allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE"],
-                   allow_headers=["Content-Type"])
+                   allow_headers=["Content-Type"], expose_headers=["Retry-After"])
 app.include_router(auth_router)
 app.include_router(publication_router)
 app.include_router(admin_router)

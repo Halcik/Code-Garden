@@ -26,7 +26,7 @@ def db_engine():
                    env={**os.environ, "DATABASE_URL": url}, check=True)
     engine = create_engine(url)
     with engine.begin() as connection:
-        connection.execute(text("TRUNCATE publication_reviews, task_assignments, group_invitations, group_invitation_codes, group_students, student_groups, teacher_student_notes, submission_reviews, solution_test_results, submission_used_hints, submissions, draft_used_hints, solution_drafts, task_hints, task_tests, tasks, users RESTART IDENTITY"))
+        connection.execute(text("TRUNCATE execution_requests, publication_reviews, task_assignments, group_invitations, group_invitation_codes, group_students, student_groups, teacher_student_notes, submission_reviews, solution_test_results, submission_used_hints, submissions, draft_used_hints, solution_drafts, task_hints, task_tests, tasks, users RESTART IDENTITY"))
     yield engine
     engine.dispose()
 
@@ -50,3 +50,23 @@ def client(db_engine):
             yield test_client
     finally:
         app.dependency_overrides.pop(get_db, None)
+
+
+@pytest.fixture(autouse=True)
+def unrelated_tests_do_not_consume_execution_budgets():
+    # Limiter tests restore the production dependency and exercise PostgreSQL.
+    # Transport/persistence tests otherwise exhaust shared windows across cases.
+    from app.api.execution_limits import get_execution_limiter
+    from app.main import app
+    class Unlimited:
+        def acquire(self, user_id, operation):
+            return None
+        def release(self, token):
+            pass
+    previous = app.dependency_overrides.get(get_execution_limiter)
+    app.dependency_overrides[get_execution_limiter] = lambda: Unlimited()
+    yield
+    if previous is None:
+        app.dependency_overrides.pop(get_execution_limiter, None)
+    else:
+        app.dependency_overrides[get_execution_limiter] = previous

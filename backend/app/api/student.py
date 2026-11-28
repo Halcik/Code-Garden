@@ -7,6 +7,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.api.dependencies import check_origin, require_role, get_current_user
+from app.api.execution_limits import execution_admission
 from app.db.session import get_db
 from app.core.config import get_settings
 from app.schemas.execution import RunRequest, RunResponse
@@ -176,7 +177,7 @@ def revealed_hints(task_id: int, response: Response, db: Session = Depends(get_d
 
 
 @router.post("/tasks/{task_id}/check", response_model=CheckResponse, response_model_exclude_none=True,
-             dependencies=[Depends(check_origin)])
+             dependencies=[Depends(check_origin), Depends(execution_admission("check"))])
 async def check_student_solution(task_id: int, payload: CheckRequest, response: Response,
         db: Session = Depends(get_db), service: Judge0Service = Depends(get_judge0_service),
         user: User = Depends(get_current_user)):
@@ -210,7 +211,8 @@ async def check_student_solution(task_id: int, payload: CheckRequest, response: 
     return result
 
 
-@router.post("/tasks/{task_id}/submissions", status_code=201, dependencies=[Depends(check_origin)])
+@router.post("/tasks/{task_id}/submissions", status_code=201,
+             dependencies=[Depends(check_origin), Depends(execution_admission("submissions"))])
 async def submit_solution(task_id: int, payload: SubmitRequest, response: Response,
         db: Session = Depends(get_db), service: Judge0Service = Depends(get_judge0_service),
         user: User = Depends(get_current_user)):
@@ -264,7 +266,8 @@ async def submit_solution(task_id: int, payload: SubmitRequest, response: Respon
     return dict(submission=solutions.public_submission(submission), draft=solutions.public_draft(db, draft))
 
 
-@router.post("/tasks/{task_id}/run", response_model=RunResponse, dependencies=[Depends(check_origin)])
+@router.post("/tasks/{task_id}/run", response_model=RunResponse,
+             dependencies=[Depends(check_origin), Depends(execution_admission("run"))])
 async def run_student_code(task_id: int, payload: RunRequest, response: Response,
                            db: Session = Depends(get_db), service: Judge0Service = Depends(get_judge0_service),
                            user: User = Depends(get_current_user)):

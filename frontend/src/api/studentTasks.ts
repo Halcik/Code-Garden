@@ -1,4 +1,5 @@
 import { apiFetch } from "./client";
+import { executionLimitMessage } from "./executionLimits";
 import { TasksApiError } from "./tasks";
 import type { Task } from "./tasks";
 import type { ReviewStatus } from "./reviews";
@@ -39,7 +40,8 @@ export async function checkStudentSolution(id: number, source_code: string, revi
   const response = await apiFetch(`/student/tasks/${id}/check`, {
     method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ source_code, revision }),
   });
-  if (!response.ok) throw new TasksApiError(response.status === 503 ? "Usługa sprawdzania lub wybrana wersja Pythona jest niedostępna. Spróbuj ponownie później."
+  if (!response.ok) throw new TasksApiError(response.status === 429 ? executionLimitMessage(response)
+    : response.status === 503 ? "Usługa sprawdzania lub wybrana wersja Pythona jest niedostępna. Spróbuj ponownie później."
     : response.status === 504 ? "Przekroczono czas oczekiwania na sprawdzenie rozwiązania. Spróbuj ponownie."
     : response.status === 422 ? "Kod musi zawierać od 1 bajtu do 100 KB."
     : "Nie udało się sprawdzić rozwiązania. Spróbuj ponownie.", response.status);
@@ -49,7 +51,8 @@ export async function runStudentCode(id: number, source_code: string, stdin: str
   const response = await apiFetch(`/student/tasks/${id}/run`, {
     method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ source_code, stdin }),
   });
-  if (!response.ok) throw new TasksApiError(response.status === 503 ? "Usługa uruchamiania kodu lub wybrana wersja Pythona jest niedostępna. Spróbuj ponownie później."
+  if (!response.ok) throw new TasksApiError(response.status === 429 ? executionLimitMessage(response)
+    : response.status === 503 ? "Usługa uruchamiania kodu lub wybrana wersja Pythona jest niedostępna. Spróbuj ponownie później."
     : response.status === 504 ? "Przekroczono czas oczekiwania na odpowiedź usługi uruchamiania kodu. Spróbuj ponownie."
     : response.status === 422 ? "Kod i dane wejściowe mogą mieć maksymalnie po 100 KB."
     : "Nie udało się uruchomić kodu. Spróbuj ponownie.", response.status);

@@ -18,6 +18,13 @@ class Settings(BaseSettings):
     judge0_poll_interval_ms: int = Field(default=250, ge=1, le=5000)
     # Configured total-wait baseline; the service raises it to task wall time + margin.
     judge0_max_wait_seconds: float = Field(default=5, gt=0, le=60, allow_inf_nan=False)
+    execution_window_seconds: int = Field(default=60, ge=1, le=3600)
+    execution_requests_per_window: int = Field(default=12, ge=1, le=10000)
+    execution_submissions_per_window: int = Field(default=3, ge=1, le=10000)
+    execution_user_concurrency: int = Field(default=1, ge=1, le=100)
+    execution_global_concurrency: int = Field(default=2, ge=1, le=1000)
+    # Longer than the checker's 300s deadline plus final persistence overhead.
+    execution_lease_seconds: int = Field(default=360, ge=330, le=3600)
 
     @field_validator("judge0_python_languages")
     @classmethod

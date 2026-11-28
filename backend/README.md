@@ -1,5 +1,73 @@
 # Code Garden — backend autoryzacji
 
+## Limity wykonywania kodu
+
+`POST /student/tasks/{id}/run`, `/check` i `/submissions` korzystają ze wspólnego
+mechanizmu dopuszczania żądań w PostgreSQL. Zgłoszenie audytowe potwierdzono:
+wcześniejszy `AuthRateLimiter` nie obejmował tych tras. Limiter logowania pozostaje
+osobnym mechanizmem i nadal ma stan w pamięci procesu.
+
+Domyślne limity (konfigurowalne w `.env`):
+
+| Ustawienie | Domyślnie | Zakres |
+| --- | --- | --- |
+| `EXECUTION_WINDOW_SECONDS` | 60 | przesuwne okno czasu |
+| `EXECUTION_REQUESTS_PER_WINDOW` | 12 | suma run/check/submissions na ucznia |
+| `EXECUTION_SUBMISSIONS_PER_WINDOW` | 3 | dodatkowy limit formalnych wysyłek w tym samym oknie |
+| `EXECUTION_USER_CONCURRENCY` | 1 | równoległe żądania jednego ucznia, łącznie dla trzech tras |
+| `EXECUTION_GLOBAL_CONCURRENCY` | 2 | równoległe żądania we wszystkich procesach/instancjach API |
+| `EXECUTION_LEASE_SECONDS` | 360 | wygaśnięcie osieroconej rezerwacji; minimum 330 s |
+
+Wdrożenie wymaga `alembic upgrade head` (migracja `0020`) przed uruchomieniem API.
+Wszystkie procesy i instancje kierujące do tego samego Judge0 muszą używać tej
+samej bazy i tych samych limitów. Globalny limit dopasuj do rzeczywistej liczby
+workerów sandboxa; domyślny Judge0 ma `COUNT=2`. Nie potrzeba dodatkowego Redis.
+
+Krótka transakcja READ COMMITTED używa `pg_try_advisory_xact_lock`, wylicza
+aktualne limity na podstawie zegara bazy i zapisuje rezerwację. Dzięki temu dwa
+procesy nie dopuszczają jednocześnie żądań na podstawie tego samego wolnego
+miejsca. Transakcja limitera kończy się przed Judge0. Brak miejsca albo zajęta
+blokada powoduje natychmiastowe `429` z `Retry-After` (sekundy), bez kolejki
+oczekujących wykonań w pamięci API. Nagłówek jest udostępniony frontendowi przez
+CORS. Frontend pokazuje czas ponowienia i nie ponawia wykonania automatycznie.
+Mechanizm blokad opisuje [dokumentacja PostgreSQL](https://www.postgresql.org/docs/16/functions-admin.html#FUNCTIONS-ADVISORY-LOCKS).
+
+Jedna rezerwacja obejmuje całe żądanie check/submissions. Checker wykonuje
+testy sekwencyjnie, więc w normalnym przebiegu każde dopuszczone żądanie ma
+najwyżej jeden aktywny job. Obejmuje to także analizę strukturalną.
+Odrzucone przez limiter żądania nie trafiają do Judge0, nie tworzą submission
+i nie zwiększają licznika sprawdzeń. Każde dopuszczone żądanie zużywa budżet
+czasowy, również gdy później kończy się walidacją lub konfliktem rewizji.
+
+Po wyniku końcowym Judge0, błędzie walidacji lub błędzie przed wysłaniem joba
+miejsce jest zwalniane. Timeout POST/pollingu i anulowanie requestu mogą pozostawić
+job po stronie Judge0: wtedy miejsce zostaje zajęte do wygaśnięcia lease.
+Sam restart procesu nie resetuje limitów. Lease jest dłuższy od 300 s deadline
+checkera; nie ma długiego locka ani heartbeat wymagającego zdrowego procesu API.
+Brak bazy/tabeli limitera daje `503` z `Retry-After: 5`, bez wykonania kodu.
+Błąd zwalniania slotu nie zmienia poprawnie zapisanej wysyłki w błąd HTTP;
+rezerwacja wygaśnie i pojawi się ostrzeżenie w logu.
+
+Tabela `execution_requests` zawiera wyłącznie identyfikator rezerwacji,
+użytkownika, operację i czasy. Wygasłe wpisy starsze niż okno są usuwane przy
+następnych dopuszczeniach. To nie jest historia kodu ani wyników.
+Stan aktywnych rezerwacji można sprawdzić przez:
+
+```sql
+SELECT operation, count(*) FROM execution_requests
+WHERE active_until > clock_timestamp() GROUP BY operation;
+```
+
+Pozostaje ograniczenie transportu: API nie może udowodnić, że osierocony job
+opuścił zewnętrzną kolejkę po wygaśnięciu lease. Przy awarii Judge0 monitoruj
+jego kolejkę i zatrzymaj dopuszczanie ruchu na czas jej opróżniania/odtwarzania.
+Nie wystawiaj Judge0 bezpośrednio klientom; obejście API ominęłoby limity.
+Testy obejmują przeciążenie na osobnych połączeniach, osobne procesy Pythona,
+równoległe wywołania trzech tras, odzyskanie wygasłego slotu, limity czasowe,
+brak fallbacku do pamięci oraz odróżnianie błędów przed POST od niepewnego joba.
+Transakcje odczytowe requestu są zamykane przed użyciem osobnego połączenia
+limitera; test z pulą jednego połączenia chroni przed zakleszczeniem tej ścieżki.
+
 ## Zarządzanie użytkownikami (KAN-23)
 
 Router `/admin/users` udostępnia listę z filtrami i paginacją, szczegóły, PATCH
