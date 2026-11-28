@@ -194,8 +194,9 @@ def endpoint(unrelated_tests_do_not_consume_execution_budgets):
     from app.db.session import get_db
     from app.models.user import UserRole, AccountStatus, TeacherApproval
     user = SimpleNamespace(id=1, role=UserRole.STUDENT, status=AccountStatus.ACTIVE, teacher_approval=TeacherApproval.APPROVED)
-    task = SimpleNamespace(python_version="3.12", time_limit_seconds=3, memory_limit_mb=64)
-    db = SimpleNamespace(scalar=lambda query: task, rollback=lambda: None)
+    task = SimpleNamespace(python_version="3.12", time_limit_seconds=3, memory_limit_mb=64,
+                           status="READY", updated_at="2026-11-29T00:00:00Z", publication_round=0)
+    db = SimpleNamespace(scalar=lambda query: task, rollback=lambda: None, commit=lambda: None)
     service = SimpleNamespace(run_code=AsyncMock(return_value={"status": "completed", "stdout": "hello"}))
     previous_overrides = app.dependency_overrides.copy()
     app.dependency_overrides[get_current_user] = lambda: user

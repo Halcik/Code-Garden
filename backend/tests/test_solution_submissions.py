@@ -305,6 +305,60 @@ def test_limits_and_untrusted_client_fields(client, work):
     runner.run_code.assert_not_called()
 
 
+@pytest.mark.parametrize("edited", ["instructions", "tests", "hints"])
+def test_task_edits_invalidate_checks_without_changing_student_code(client, work, actors, edited):
+    path, task_id, _ = work
+    draft = save(client, path)
+    assert client.post(path + "/check", json={"source_code": draft["source_code"], "revision": draft["revision"]}).status_code == 200
+    before = client.get(path + "/draft").json()
+    assert before["check_is_current"] is True
+    login(client, actors, "TEACHER")
+    base = f"/teacher/tasks/{task_id}"
+    if edited == "instructions":
+        result = client.patch(base, json={"instructions": "Updated instructions"})
+    else:
+        child = client.get(base + "/" + edited).json()[0]
+        payload = {"config": {"input_data": "", "expected_output": "updated"}} if edited == "tests" else {"content": "Updated hint"}
+        result = client.patch(base + f"/{edited}/{child['id']}", json=payload)
+    assert result.status_code == 200, result.text
+    login(client, actors, "STUDENT")
+    after = client.get(path + "/draft").json()
+    assert after["check_is_current"] is False
+    assert after["last_check"] == before["last_check"]
+    assert (after["source_code"], after["revision"]) == (before["source_code"], before["revision"])
+
+
+@pytest.mark.parametrize("operation", ["run", "check", "submissions"])
+@pytest.mark.parametrize("resume", [False, True])
+def test_review_transition_during_execution_does_not_store_results(client, work, db_engine, operation, resume):
+    path, task_id, runner = work
+    draft = save(client, path, "code A")
+    calls = []
+
+    async def run(**kwargs):
+        if not calls:
+            with Session(db_engine) as db:
+                db.get(Task, task_id).status = "CHANGES_REQUESTED_BY_ADMIN"
+                db.commit()
+                if resume:
+                    db.get(Task, task_id).status = "READY"
+                    db.commit()
+        calls.append(kwargs)
+        return {"status": "completed", "stdout": "ok"}
+
+    runner.run_code.side_effect = run
+    payload = {"revision": draft["revision"]} if operation == "submissions" else {"source_code": "code A"}
+    response = client.post(path + "/" + operation, json=payload)
+    assert response.status_code == 409, response.text
+    assert response.json()["detail"]["code"] == ("task_changed" if resume else "task_under_revision")
+    with Session(db_engine) as db:
+        row = db.get(SolutionDraft, draft["id"])
+        assert row.source_code == "code A" and row.next_version == 1
+        assert row.checked_hash is None and row.check_summary is None
+        assert db.scalar(select(func.count()).select_from(Submission).where(Submission.task_id == task_id)) == 0
+        assert db.scalar(select(func.count()).select_from(SolutionTestResult).where(SolutionTestResult.draft_id == row.id)) == 0
+
+
 def test_student_and_task_isolation(client, work, actors, db_engine):
     from app.core.config import get_settings
     from app.core.security import create_access_token

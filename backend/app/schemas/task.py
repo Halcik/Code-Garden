@@ -64,6 +64,7 @@ class StudentTaskDetail(StudentTaskResponse):
 
 
 class StudentCatalogTask(StudentTaskResponse):
+    is_available: bool
     deadline: datetime | None = None
     is_overdue: bool = False
     progress_status: Literal["NOT_STARTED", "IN_PROGRESS", "COMPLETED"]

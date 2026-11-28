@@ -185,6 +185,99 @@ def publish(client, people):
     return task_id
 
 
+@pytest.mark.parametrize("stage", ["teacher", "admin"])
+@pytest.mark.parametrize("group_assignment", [False, True])
+def test_assigned_task_is_paused_through_review_and_corrections(client, people, publication_runner, db_engine, stage, group_assignment):
+    task_id = new_task(client, people)
+    base = f"/teacher/tasks/{task_id}"
+    path = f"/student/tasks/{task_id}"
+    hint = client.post(base + "/hints", json={"title": "Hint", "content": "Original hint"}).json()
+    if group_assignment:
+        assert client.post(base + "/group-assignments", json={"group_id": people["author_group"]}).status_code == 200
+    else:
+        assert client.post(base + "/assignments", json={"student_id": people["student"]}).status_code == 201
+    login(client, people, "student")
+    original = client.put(path + "/draft", json={"source_code": "print(2)"}).json()
+    assert client.post(path + "/hints/1/reveal").status_code == 200
+    assert client.post(path + "/check", json={"source_code": "print(2)", "revision": original["revision"]}).status_code == 200
+    assert client.get(path + "/draft").json()["check_is_current"] is True
+    publication_runner.run_code.reset_mock()
+
+    def assert_paused():
+        login(client, people, "student")
+        for method, suffix, payload in [
+            ("GET", "", None), ("GET", "/draft", None),
+            ("GET", "/hints", None), ("GET", "/hints/1", None), ("GET", "/revealed-hints", None),
+            ("PUT", "/draft", {"source_code": "changed", "revision": original["revision"]}),
+            ("POST", "/hints/1/reveal", None),
+            ("POST", "/run", {"source_code": "print(2)"}),
+            ("POST", "/check", {"source_code": "print(2)", "revision": original["revision"]}),
+            ("POST", "/submissions", {"revision": original["revision"]}),
+        ]:
+            response = client.request(method, path + suffix, json=payload)
+            assert response.status_code == 409, response.text
+            assert response.json()["detail"]["code"] == "task_under_revision"
+            assert response.headers["cache-control"] == "no-store"
+        assigned = client.get("/student/tasks?view=assigned&limit=100").json()["items"]
+        assert next(t for t in assigned if t["id"] == task_id)["is_available"] is False
+        assert task_id not in [t["id"] for t in client.get("/student/tasks?view=catalog&limit=100").json()["items"]]
+        publication_runner.run_code.assert_not_called()
+
+    login(client, people, "author")
+    assert client.post(base + "/publication").status_code == 200
+    assert_paused()
+    login(client, people, "a")
+    if stage == "admin":
+        assert decide(client, task_id).status_code == 200
+        assert_paused()
+        login(client, people, "admin")
+    assert decide(client, task_id, stage, "CHANGES_REQUESTED").status_code == 200
+    assert_paused()
+    login(client, people, "author")
+    assert client.patch(base, json={"instructions": "Print two"}).status_code == 200
+    test = client.get(base + "/tests").json()[0]
+    assert client.patch(base + f"/tests/{test['id']}", json={"config": {"input_data": "", "expected_output": "2"}}).status_code == 200
+    assert client.patch(base + f"/hints/{hint['id']}", json={"content": "Updated hint"}).status_code == 200
+    assert_paused()
+    login(client, people, "author")
+    assert client.post(base + "/publication").status_code == 200
+    assert_paused()
+    login(client, people, "a")
+    assert decide(client, task_id, round=2).status_code == 200
+    assert_paused()
+    login(client, people, "admin")
+    assert decide(client, task_id, "admin", round=2).status_code == 200
+    login(client, people, "student")
+    assert client.get(path).json()["instructions"] == "Print two"
+    assert client.get(path + "/hints/1").json()["content"] == "Updated hint"
+    draft = client.get(path + "/draft").json()
+    assert (draft["source_code"], draft["revision"]) == (original["source_code"], original["revision"])
+    assert draft["check_is_current"] is False
+    publication_runner.run_code.return_value = {"status": "completed", "stdout": "2"}
+    result = client.post(path + "/submissions", json={"revision": draft["revision"]})
+    assert result.status_code == 201, result.text
+    assert result.json()["submission"]["all_passed"] is True
+    with Session(db_engine) as db:
+        snapshot = db.scalar(select(SolutionTestResult).where(SolutionTestResult.submission_id == result.json()["submission"]["id"]))
+        assert snapshot.definition["config"]["expected_output"] == "2"
+
+
+@pytest.mark.parametrize("status", list(TaskStatus))
+@pytest.mark.parametrize("assigned", [False, True])
+def test_student_status_access_does_not_disclose_unassigned_review_tasks(client, people, db_engine, status, assigned):
+    task_id = new_task(client, people)
+    with Session(db_engine) as db:
+        db.get(Task, task_id).status = status
+        if assigned:
+            db.add(TaskAssignment(task_id=task_id, student_id=people["student"], assigned_by_teacher_id=people["author"]))
+        db.commit()
+    login(client, people, "student")
+    expected = 404 if status == TaskStatus.DRAFT or (not assigned and status != TaskStatus.PUBLISHED) else (
+        200 if status in (TaskStatus.READY, TaskStatus.PUBLISHED) else 409)
+    response = client.get(f"/student/tasks/{task_id}")
+    assert response.status_code == expected
+
+
 def submit(client, people, task_id):
     login(client, people, "student")
     draft = client.get(f"/student/tasks/{task_id}/draft")

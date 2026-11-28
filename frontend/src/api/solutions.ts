@@ -1,5 +1,6 @@
 import { apiFetch } from "./client";
 import { executionLimitMessage } from "./executionLimits";
+import { ensureStudentTaskAvailable } from "./studentTaskAccess";
 import { TasksApiError } from "./tasks";
 import type { CheckResult } from "./studentTasks";
 import type { Review } from "./reviews";
@@ -10,6 +11,7 @@ export type SolutionDraft = { source_code: string; revision: number; checked_has
 async function request<T>(id: number, suffix: string, method = "GET", body?: unknown, signal?: AbortSignal): Promise<T> {
   const response = await apiFetch(`/student/tasks/${id}/${suffix}`, { method, signal,
     ...(body === undefined ? {} : { headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) }) });
+  await ensureStudentTaskAvailable(response);
   if (!response.ok) throw new TasksApiError(response.status === 429 ? executionLimitMessage(response) : response.status === 409
     ? suffix === "submissions"
       ? "Wersja robocza zmieniła się lub zapisano inne wysłanie. Wyślij ponownie aktualny kod."

@@ -5,6 +5,7 @@ from app.models.task import Task, TaskStatus
 from app.models.solution import SolutionDraft, Submission
 from app.models.review import SubmissionReview
 from app.schemas.task import StudentTaskResponse
+from app.services.student_task_access import STUDENT_AVAILABLE_STATUSES
 
 
 def teacher_assignment_filter(teacher_id):
@@ -82,7 +83,8 @@ def task_page(db, filters, *, sort_by, sort_order, limit, offset, student_id=Non
         items = db.scalars(query).all()
     else:
         rows = db.execute(query).all()
-        items = [dict(**StudentTaskResponse.model_validate(task).model_dump(), progress_status=status)
+        items = [dict(**StudentTaskResponse.model_validate(task).model_dump(), progress_status=status,
+                      is_available=task.status in STUDENT_AVAILABLE_STATUSES)
                  for task, status, *_ in rows]
         if assignment_deadlines:
             for item, row in zip(items, rows):

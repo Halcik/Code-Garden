@@ -3,14 +3,16 @@ import { executionLimitMessage } from "./executionLimits";
 import { TasksApiError } from "./tasks";
 import type { Task } from "./tasks";
 import type { ReviewStatus } from "./reviews";
+import { ensureStudentTaskAvailable } from "./studentTaskAccess";
 
-export type StudentTask = Pick<Task, "id" | "title" | "description" | "topic" | "difficulty" | "task_type" | "estimated_time_minutes"> & { progress_status?: "NOT_STARTED" | "IN_PROGRESS" | "COMPLETED"; deadline?: string | null; is_overdue?: boolean; review_status?: ReviewStatus | null };
+export type StudentTask = Pick<Task, "id" | "title" | "description" | "topic" | "difficulty" | "task_type" | "estimated_time_minutes"> & { is_available?: boolean; progress_status?: "NOT_STARTED" | "IN_PROGRESS" | "COMPLETED"; deadline?: string | null; is_overdue?: boolean; review_status?: ReviewStatus | null };
 export type CatalogFilters = { search: string; topic: string; difficulty: string; task_type: string; sort_by: string; sort_order: string; offset: number; progress_status?: string; overdue?: string; view?: "assigned" | "catalog" };
 export type StudentTaskList = { items: StudentTask[]; total: number; limit: number; offset: number; overdue_count?: number; progress_counts?: Record<NonNullable<StudentTask["progress_status"]>, number> };
 export type StudentTaskDetail = StudentTask & Pick<Task, "theory" | "instructions" | "starter_code">;
 
 export async function getStudentTask(id: string, signal: AbortSignal): Promise<StudentTaskDetail> {
   const response = await apiFetch(`/student/tasks/${encodeURIComponent(id)}`, { signal });
+  await ensureStudentTaskAvailable(response);
   if (!response.ok) throw new TasksApiError(
     response.status === 401 ? "Sesja wygasła. Zaloguj się ponownie."
       : response.status === 403 ? "Zadanie jest dostępne tylko dla uczniów."
@@ -40,6 +42,7 @@ export async function checkStudentSolution(id: number, source_code: string, revi
   const response = await apiFetch(`/student/tasks/${id}/check`, {
     method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ source_code, revision }),
   });
+  await ensureStudentTaskAvailable(response);
   if (!response.ok) throw new TasksApiError(response.status === 429 ? executionLimitMessage(response)
     : response.status === 503 ? "Usługa sprawdzania lub wybrana wersja Pythona jest niedostępna. Spróbuj ponownie później."
     : response.status === 504 ? "Przekroczono czas oczekiwania na sprawdzenie rozwiązania. Spróbuj ponownie."
@@ -51,6 +54,7 @@ export async function runStudentCode(id: number, source_code: string, stdin: str
   const response = await apiFetch(`/student/tasks/${id}/run`, {
     method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ source_code, stdin }),
   });
+  await ensureStudentTaskAvailable(response);
   if (!response.ok) throw new TasksApiError(response.status === 429 ? executionLimitMessage(response)
     : response.status === 503 ? "Usługa uruchamiania kodu lub wybrana wersja Pythona jest niedostępna. Spróbuj ponownie później."
     : response.status === 504 ? "Przekroczono czas oczekiwania na odpowiedź usługi uruchamiania kodu. Spróbuj ponownie."

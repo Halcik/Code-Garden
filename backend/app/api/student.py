@@ -25,6 +25,7 @@ from pydantic import ValidationError
 from app.schemas.task import StudentTaskDetail, StudentTaskList
 from app.schemas.task_hint import StudentHintResponse, StudentHintSummary
 from app.services.task_catalog import task_filters, task_page
+from app.services.student_task_access import STUDENT_AVAILABLE_STATUSES, TASK_UNDER_REVISION
 
 router = APIRouter(prefix="/student", tags=["student tasks"],
                    dependencies=[Depends(require_role(UserRole.STUDENT))])
@@ -78,11 +79,22 @@ def available_student_task(db: Session, task_id: int, response: Response, studen
     # Drafts, submissions and revealed hints remain scoped to the current user.
     assigned = select(TaskAssignment.id).where(TaskAssignment.task_id == Task.id,
         TaskAssignment.student_id == student_id).exists()
+    # Serialize short reads/writes with teacher edits and publication transitions.
+    # populate_existing matters when rechecking after Judge0 in the same session.
     task = db.scalar(select(Task).where(Task.id == task_id, Task.is_archived.is_(False),
-        Task.status != TaskStatus.DRAFT, (Task.status == TaskStatus.PUBLISHED) | assigned))
+        Task.status != TaskStatus.DRAFT, (Task.status == TaskStatus.PUBLISHED) | assigned)
+        .with_for_update(read=True).execution_options(populate_existing=True))
     if task is None:
         raise HTTPException(404, "Task not found", headers={"Cache-Control": "no-store"})
+    if task.status not in STUDENT_AVAILABLE_STATUSES:
+        raise HTTPException(409, detail={"code": TASK_UNDER_REVISION}, headers={"Cache-Control": "no-store"})
     return task
+
+
+def recheck_execution_task(db, task_id, response, student_id, task_state):
+    task = available_student_task(db, task_id, response, student_id)
+    if (task.updated_at, task.publication_round) != task_state:
+        raise HTTPException(409, detail={"code": "task_changed"}, headers={"Cache-Control": "no-store"})
 
 
 @router.get("/tasks/{task_id}/hints", response_model=StudentHintSummary)
@@ -182,6 +194,7 @@ async def check_student_solution(task_id: int, payload: CheckRequest, response: 
         db: Session = Depends(get_db), service: Judge0Service = Depends(get_judge0_service),
         user: User = Depends(get_current_user)):
     task = available_student_task(db, task_id, response, user.id)
+    task_state, student_id = (task.updated_at, task.publication_round), user.id
     tests = captured_tests(db, task_id)
     runtime = captured_runtime(task)
     draft = solutions.draft_for(db, user.id, task)
@@ -200,6 +213,7 @@ async def check_student_solution(task_id: int, payload: CheckRequest, response: 
     except Judge0Error as exc:
         raise HTTPException(exc.status_code, exc.message, headers={"Cache-Control": "no-store"}) from None
     try:
+        recheck_execution_task(db, task_id, response, student_id, task_state)
         draft = solutions.locked_draft(db, draft_id)
         solutions.ensure_current_draft(draft, revision, payload.source_code)
         if draft.check_count == check_number:
@@ -217,6 +231,7 @@ async def submit_solution(task_id: int, payload: SubmitRequest, response: Respon
         db: Session = Depends(get_db), service: Judge0Service = Depends(get_judge0_service),
         user: User = Depends(get_current_user)):
     task = available_student_task(db, task_id, response, user.id)
+    task_state = (task.updated_at, task.publication_round)
     tests = captured_tests(db, task_id)
     runtime = captured_runtime(task)
     draft = solutions.draft_for(db, user.id, task)
@@ -239,12 +254,11 @@ async def submit_solution(task_id: int, payload: SubmitRequest, response: Respon
     except Judge0Error as exc:
         raise HTTPException(exc.status_code, exc.message, headers={"Cache-Control": "no-store"}) from None
     try:
+        recheck_execution_task(db, task_id, response, student_id, task_state)
         draft = solutions.locked_draft(db, draft_id)
         solutions.ensure_current_draft(draft, payload.revision, source)
         if draft.next_version != next_version:
             raise HTTPException(409, "Another submission was saved. Refresh before submitting again.")
-        # Recheck availability after remote execution, before storing a snapshot.
-        available_student_task(db, task_id, response, student_id)
         assigned = db.scalar(select(TaskAssignment.id).where(TaskAssignment.student_id == student_id,
             TaskAssignment.task_id == task_id).limit(1)) is not None
         submission = Submission(student_id=student_id, task_id=task_id, version=draft.next_version,
@@ -272,9 +286,14 @@ async def run_student_code(task_id: int, payload: RunRequest, response: Response
                            db: Session = Depends(get_db), service: Judge0Service = Depends(get_judge0_service),
                            user: User = Depends(get_current_user)):
     task = available_student_task(db, task_id, response, user.id)
+    task_state, student_id = (task.updated_at, task.publication_round), user.id
+    runtime = captured_runtime(task)
+    db.commit()
     try:
-        return await service.run_code(source_code=payload.source_code, stdin=payload.stdin,
-                                      python_version=task.python_version, time_limit_seconds=task.time_limit_seconds,
-                                      memory_limit_mb=task.memory_limit_mb)
+        result = await service.run_code(source_code=payload.source_code, stdin=payload.stdin,
+                                      python_version=runtime.python_version, time_limit_seconds=runtime.time_limit_seconds,
+                                      memory_limit_mb=runtime.memory_limit_mb)
+        recheck_execution_task(db, task_id, response, student_id, task_state)
+        return result
     except Judge0Error as exc:
         raise HTTPException(exc.status_code, exc.message, headers={"Cache-Control": "no-store"}) from None

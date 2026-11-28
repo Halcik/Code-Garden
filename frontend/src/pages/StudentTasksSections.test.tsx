@@ -3,6 +3,7 @@ import { cleanup, fireEvent, render, screen, within, waitFor } from "@testing-li
 import { MemoryRouter } from "react-router-dom";
 import StudentTasksPage from "./StudentTasksPage";
 import { apiFetch } from "../api/client";
+import { taskUnderRevisionMessage } from "../api/studentTaskAccess";
 
 vi.mock("../api/client", () => ({ apiFetch: vi.fn() }));
 const retrySession = vi.fn();
@@ -17,6 +18,18 @@ beforeEach(() => {
   });
 });
 afterEach(cleanup);
+
+it("keeps a paused assignment visible with an explanation", async () => {
+  vi.mocked(apiFetch).mockImplementation(async path => {
+    const assigned = path.includes("view=assigned");
+    const items = assigned ? [{ ...task, is_available: false }] : [];
+    return Response.json({ items, total: items.length, limit: 24, offset: 0 });
+  });
+  mount();
+  const section = within(screen.getByRole("region", { name: "Przypisane zadania" }));
+  expect(await section.findByText(taskUnderRevisionMessage)).toBeTruthy();
+  expect(section.getByRole("link", { name: task.title })).toBeTruthy();
+});
 
 it.each([0, 3])("shows the overdue tab count only when positive: %s", async count => {
   vi.mocked(apiFetch).mockImplementation(async path => Response.json({ items: path.includes("view=catalog") ? [task] : [], total: path.includes("view=catalog") ? 1 : 0, limit: 24, offset: 0, overdue_count: count }));

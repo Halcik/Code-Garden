@@ -1,7 +1,8 @@
 from typing import Literal
+from datetime import datetime, timezone
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Response
-from sqlalchemy import select
+from sqlalchemy import select, update
 from sqlalchemy.orm import Session
 from pydantic import ValidationError
 
@@ -10,6 +11,7 @@ from app.db.session import get_db
 from app.models.task import Task, TaskDifficulty, TaskStatus, TaskTest, TaskHint
 from app.models.user import User, UserRole
 from app.models.task_assignment import TaskAssignment
+from app.models.solution import SolutionDraft
 from app.schemas.task import TaskArchiveRequest, TaskCreate, TaskList, TaskResponse, TaskUpdate
 from app.schemas.task_test import TaskTestWrite, TaskTestPatch, TaskTestResponse, TaskTestReorder
 
@@ -146,6 +148,7 @@ def update_task(
         raise HTTPException(status_code=422, detail="Ready tasks require instructions")
     for name, value in payload.model_dump(exclude_unset=True).items():
         setattr(task, name, value)
+    invalidate_task_checks(db, task)
     db.commit()
     db.refresh(task)
     return task
@@ -193,7 +196,16 @@ def task_child_parent(db, task_id, author_id, response, write=False):
         ensure_editable(task)
     if write and task.is_archived:
         raise HTTPException(409, "Archived tasks are read-only. Restore the task first.")
+    if write:
+        invalidate_task_checks(db, task)
     return task
+
+
+def invalidate_task_checks(db, task):
+    # Child edits must also change the task token checked after remote execution.
+    # Student code and historical submissions remain intact; old checks are stale.
+    task.updated_at = datetime.now(timezone.utc)
+    db.execute(update(SolutionDraft).where(SolutionDraft.task_id == task.id).values(checked_hash=None))
 
 
 def ensure_editable(task):
