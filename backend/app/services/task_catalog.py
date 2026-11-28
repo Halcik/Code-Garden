@@ -44,8 +44,9 @@ def task_filters(*, search=None, topic=None, difficulty=None, task_type=None):
     return filters
 
 
-def task_page(db, filters, *, sort_by, sort_order, limit, offset, student_id=None, progress_status=None, overdue=False, assignment_deadlines=False):
-    count_filters = list(filters)
+def task_page(db, filters, *, sort_by, sort_order, limit, offset, student_id=None, progress_status=None, overdue=False, assignment_deadlines=False, overdue_count_filters=None):
+    # The badge describes assigned work even when the current page is a catalogue.
+    count_filters = list(filters if overdue_count_filters is None else overdue_count_filters)
     progress = None
     progress_counts = None
     if student_id is not None:

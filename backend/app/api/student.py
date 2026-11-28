@@ -56,11 +56,13 @@ def list_student_tasks(
     db: Session = Depends(get_db),
 ):
     response.headers["Cache-Control"] = "no-store"
-    filters = visible_student_tasks(user.id if view == "assigned" else None)
-    filters.extend(task_filters(search=search, topic=topic, difficulty=difficulty, task_type=task_type))
+    content_filters = task_filters(search=search, topic=topic, difficulty=difficulty, task_type=task_type)
+    assignment_filters = [*visible_student_tasks(user.id), *content_filters]
+    filters = assignment_filters if view == "assigned" else [*visible_student_tasks(), *content_filters]
     return task_page(db, filters, sort_by=sort_by, sort_order=sort_order, limit=limit, offset=offset,
                      student_id=user.id, progress_status=progress_status,
-                     overdue=overdue, assignment_deadlines=view == "assigned")
+                     overdue=overdue, assignment_deadlines=view == "assigned",
+                     overdue_count_filters=assignment_filters)
 
 
 @router.get("/tasks/{task_id}", response_model=StudentTaskDetail)
