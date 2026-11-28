@@ -6,7 +6,7 @@ export type Version = { reviewer_teacher_id?: number | null; is_catalog_submissi
 export type SubmissionStudent = { id: number; login: string; status: string };
 export type SubmissionList = { items: { student: SubmissionStudent; submission_count: number;
   latest_submission: Version }[]; total: number; limit: number; offset: number };
-export type SubmissionHistory = { student: SubmissionStudent | null; items: Version[]; total: number; limit: number; offset: number };
+export type SubmissionHistory = { student: SubmissionStudent | null; items: Version[]; total: number; limit: number; offset: number; can_view_student_notes: boolean };
 export type TestSnapshot = { number: number; definition: { name?: string; test_type?: string;
   is_hidden?: boolean; config?: Record<string, unknown> }; result: { status?: string;
   details?: { actual_output?: string; actual_result?: unknown; has_actual_result?: boolean;

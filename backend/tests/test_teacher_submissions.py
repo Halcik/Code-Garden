@@ -8,6 +8,7 @@ from app.models.solution import SolutionTestResult
 from app.models.task import Task, TaskTest, TaskHint
 from app.models.user import User, UserRole, TeacherApproval, AccountStatus
 from app.models.review import SubmissionReview
+from app.models.task_assignment import TaskAssignment
 from test_execution_integration import actors, login, create
 from test_solution_submissions import work, save, submit
 
@@ -127,7 +128,50 @@ def test_teacher_history_and_snapshots(client, work, actors, db_engine):
         db.commit()
     assert client.get(f"/teacher/submissions/{first_id}").json() == before
     assert runner.run_code.await_count == 4  # Viewing never executes code.
-    assert client.get(base + "/students/999999/submissions").json() == {'student': None, 'items': [], 'total': 0, 'limit': 25, 'offset': 0}
+    assert client.get(base + "/students/999999/submissions").json() == {'student': None, 'items': [], 'total': 0, 'limit': 25, 'offset': 0, 'can_view_student_notes': False}
+
+
+@pytest.mark.parametrize('context', ['none', 'older_version', 'other_task', 'other_teacher'])
+def test_history_note_permission_uses_whole_teacher_student_relation(client, work, actors, db_engine, context):
+    _, task_id, _ = work
+    expected = context in ('older_version', 'other_task')
+    summary = dict(passed_tests=1, failed_tests=0, total_tests=1, all_passed=True)
+    with Session(db_engine) as db:
+        student = User(login=f'note_permission_{task_id}', role=UserRole.STUDENT, password_hash='unused')
+        other = User(login=f'note_other_teacher_{task_id}', role=UserRole.TEACHER, password_hash='unused',
+            email=f'note_other_{task_id}@example.com', teacher_approval=TeacherApproval.APPROVED)
+        db.add_all([student, other]); db.flush(); student_id = student.id
+        db.add(TaskAssignment(task_id=task_id, student_id=student_id, assigned_by_teacher_id=actors['TEACHER']))
+        for version in range(1, 31):
+            reviewer = actors['TEACHER'] if context == 'older_version' and version == 1 else (
+                other.id if context == 'other_teacher' and version == 1 else None)
+            db.add(Submission(task_id=task_id, student_id=student_id, version=version,
+                reviewer_teacher_id=reviewer, source_code='print(1)', summary=summary))
+        if context == 'other_task':
+            other_task = Task(title='Separate review context', topic='Python', difficulty='EASY', task_type='STANDARD',
+                status='READY', instructions='Print', author_id=actors['TEACHER'])
+            empty_task = Task(title='No submissions yet', topic='Python', difficulty='EASY', task_type='STANDARD',
+                status='READY', instructions='Print', author_id=actors['TEACHER'])
+            db.add_all([other_task, empty_task]); db.flush(); empty_id = empty_task.id
+            db.add(Submission(task_id=other_task.id, student_id=student_id, version=1,
+                reviewer_teacher_id=actors['TEACHER'], source_code='print(1)', summary=summary))
+        db.commit()
+    login(client, actors, 'TEACHER')
+    url = f'/teacher/tasks/{task_id}/students/{student_id}/submissions'
+    for offset in (0, 25, 100):
+        response = client.get(url, params={'offset': offset})
+        assert response.status_code == 200, response.text
+        data = response.json()
+        assert data['can_view_student_notes'] is expected
+        if offset == 0:
+            assert len(data['items']) == 25
+            assert all(item['reviewer_teacher_id'] is None for item in data['items'])
+    note = client.get(f'/teacher/students/{student_id}/note')
+    assert note.status_code == (200 if expected else 404)
+    if context == 'other_task':
+        empty = client.get(f'/teacher/tasks/{empty_id}/students/{student_id}/submissions').json()
+        assert empty['items'] == [] and empty['total'] == 0
+        assert empty['can_view_student_notes'] is True and empty['student']['id'] == student_id
 
 
 def test_idor_and_roles(client, work, actors, db_engine):

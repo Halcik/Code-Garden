@@ -14,7 +14,7 @@ from app.models.user import User, UserRole
 from app.schemas.teacher_submission import SubmissionPage, SubmissionHistory, SubmissionDetail, SubmissionQueue
 from app.services.solutions import public_submission
 from app.models.review import SubmissionReview
-from app.services.reviews import review_map
+from app.services.reviews import review_map, can_view_student_notes
 
 router = APIRouter(prefix="/teacher", tags=["teacher submissions"])
 teacher = require_role(UserRole.TEACHER)
@@ -116,12 +116,14 @@ def history(task_id: int, student_id: int, response: Response,
     rows = list(db.scalars(select(Submission).where(*filters).options(load_only(Submission.id, Submission.version,
             Submission.summary, Submission.submitted_at, Submission.reviewer_teacher_id, Submission.is_catalog_submission))
         .order_by(Submission.version.desc()).limit(limit).offset(offset)))
-    # Do not expose unrelated accounts through a guessed student ID.
-    user = db.get(User, student_id) if total else None
+    can_view_notes = can_view_student_notes(db, author.id, student_id)
+    # Notes may be available through a review of another task. Do not expose
+    # accounts without either visible submissions or a student-level note grant.
+    user = db.get(User, student_id) if total or can_view_notes else None
     reviews = review_map(db, [row.id for row in rows])
     return dict(student=student_data(user) if user else None,
                 items=[public_submission(row, reviews.get(row.id)) for row in rows],
-                total=total, limit=limit, offset=offset)
+                total=total, limit=limit, offset=offset, can_view_student_notes=can_view_notes)
 
 
 @router.get("/submissions/{submission_id}", response_model=SubmissionDetail)

@@ -31,7 +31,7 @@ Wszystkie endpointy wymagają aktywnego, zatwierdzonego `TEACHER` i ustawiają `
 | --- | --- |
 | `/teacher/submissions?q=&task_id=&sort=newest&limit=25&offset=0` | Centralna kolejka: `{items: [{student, task, submission_count, used_hint_count, latest_submission}], tasks, total, limit, offset}` |
 | `/teacher/tasks/{task_id}/submissions?limit=25&offset=0` | `{items: [{student, submission_count, latest_submission}], total, limit, offset}` |
-| `/teacher/tasks/{task_id}/students/{student_id}/submissions?limit=25&offset=0` | `{student: student lub null, items: [summary], total, limit, offset}` |
+| `/teacher/tasks/{task_id}/students/{student_id}/submissions?limit=25&offset=0` | `{student: student lub null, items: [summary], total, limit, offset, can_view_student_notes}` |
 | `/teacher/submissions/{submission_id}` | Szczegóły opisane poniżej |
 
 `student` zawiera `id`, `login`, `status`. Dane konta są bieżącymi metadanymi, a nie snapshotem nazwy użytkownika. Nieaktywne konta pozostają widoczne; istniejące klucze obce `RESTRICT` chronią konta powiązane z submissions przed usunięciem.
@@ -69,6 +69,12 @@ pobierane wyłącznie dla identyfikatorów z bieżącej strony. Panel historii m
 przyciski „Starsze wersje” i „Nowsze wersje” oraz zakres pozycji. Zmiana ucznia
 lub zadania otwiera historię od najnowszej strony. Regresja obejmuje 123 dostępne
 wersje i dodatkowe wersje niedostępne temu nauczycielowi.
+
+`can_view_student_notes` jest wyliczane dla całej relacji nauczyciel–uczeń tą
+samą regułą co odczyt i zapis notatek: nauczyciel musi mieć przejętą recenzję
+dowolnego zadania tego ucznia. Uprawnienie nie zależy od bieżącej strony ani
+aktualnego zadania. UI używa tego pola również przy pustej historii zadania;
+zmiana wersji lub strony nie usuwa niezapisanej treści notatki.
 
 Kod prezentuje istniejący lokalny Monaco z `readOnly` i `domReadOnly`, bez zapisu. Podsumowanie pokazuje datę, numer wersji, zaliczone i niezaliczone testy, `all_passed` oraz liczbę podpowiedzi.
 

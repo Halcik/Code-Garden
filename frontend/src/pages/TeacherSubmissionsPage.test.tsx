@@ -20,7 +20,7 @@ beforeEach(() => {
   structuralConfig = {};
   vi.mocked(apiFetch).mockReset().mockImplementation(async path => {
     if (failure) return Response.json({}, { status: failure });
-    if (path.includes("/students/")) return Response.json({ student, items: empty ? [] : [v2, v1], total: empty ? 0 : 2, limit: 25, offset: 0 });
+    if (path.includes("/students/")) return Response.json({ student, items: empty ? [] : [v2, v1], total: empty ? 0 : 2, limit: 25, offset: 0, can_view_student_notes: false });
     if (path.includes("submissions?")) return Response.json({ items: empty ? [] : [{ student, submission_count: 2, latest_submission: v2 }], total: empty ? 0 : 1, limit: 25, offset: 0 });
     if (path.endsWith("/task")) return Response.json({ id: 7, title: "Pętle", instructions: "Wypisz liczby od 1 do 10, używając pętli for." });
     if (path.startsWith("/teacher/submissions/")) {
@@ -108,16 +108,17 @@ it("handles detail errors while keeping version navigation available", async () 
   expect(screen.getByRole("button", { name: /Wersja 2/ })).toBeTruthy();
 });
 
-function longHistoryServer() {
+function longHistoryServer(canViewNotes = false) {
   const versions = Array.from({ length: 123 }, (_, index) => ({ ...v1, version: 123-index,
     id: 1000+123-index, reviewer_teacher_id: null }));
   let currentStudent = student;
   return async (path: string) => {
     if (path.endsWith("/task")) return Response.json({ id: 7, title: "Pętle", instructions: "Polecenie" });
+    if (path.endsWith("/note")) return Response.json({ student_id: currentStudent.id, content: "Notatka o uczniu", updated_at: null });
     if (path.includes("/students/")) {
       currentStudent = { ...student, id: Number(path.match(/\/students\/(\d+)/)?.[1]) };
       const offset = Number(new URL(path, "http://localhost").searchParams.get("offset"));
-      return Response.json({ student: currentStudent, items: versions.slice(offset, offset+25), total: versions.length, limit: 25, offset });
+      return Response.json({ student: currentStudent, items: versions.slice(offset, offset+25), total: versions.length, limit: 25, offset, can_view_student_notes: canViewNotes });
     }
     if (path.startsWith("/teacher/submissions/")) {
       const version = versions.find(item => path.endsWith(`/${item.id}`))!;
@@ -165,4 +166,50 @@ it("starts a different student's history at the newest page", async () => {
   const requests = vi.mocked(apiFetch).mock.calls.filter(([url]) => url.includes("/students/4/submissions"));
   expect(requests).toHaveLength(1);
   expect(new URL(requests[0][0], "http://localhost").searchParams.get("offset")).toBe("0");
+});
+
+it("keeps student notes and unsaved edits across unclaimed history pages and versions", async () => {
+  vi.mocked(apiFetch).mockImplementation(longHistoryServer(true));
+  mount(true);
+  const note = await screen.findByLabelText("Twoja notatka") as HTMLTextAreaElement;
+  await screen.findByDisplayValue("Notatka o uczniu");
+  fireEvent.change(note, { target: { value: "Niezapisana notatka" } });
+  fireEvent.click(screen.getByRole("button", { name: /^Wersja 122/ }));
+  await screen.findByDisplayValue("print(122)");
+  expect(note.value).toBe("Niezapisana notatka");
+  fireEvent.click(screen.getByRole("button", { name: "Starsze wersje" }));
+  await screen.findByRole("button", { name: /^Wersja 98/ });
+  expect(screen.getByLabelText("Twoja notatka")).toBe(note);
+  expect(note.value).toBe("Niezapisana notatka");
+  expect(vi.mocked(apiFetch).mock.calls.filter(([url]) => url.endsWith("/note"))).toHaveLength(1);
+});
+
+it("does not request notes when the API denies permission even with a reviewed version", async () => {
+  const server = longHistoryServer(false);
+  vi.mocked(apiFetch).mockImplementation(async path => {
+    const response = await server(path);
+    if (path.includes("/students/") && !path.endsWith("/note")) {
+      const data = await response.json();
+      return Response.json({ ...data, items: data.items.map((version: typeof v1) => ({ ...version, reviewer_teacher_id: 99 })) });
+    }
+    return response;
+  });
+  mount(true); await screen.findByDisplayValue("print(123)");
+  expect(screen.queryByLabelText("Twoja notatka")).toBeNull();
+  expect(vi.mocked(apiFetch).mock.calls.some(([url]) => url.endsWith("/note"))).toBe(false);
+});
+
+it("shows an authorized student's notes even when this task has no submissions", async () => {
+  const server = longHistoryServer(true);
+  vi.mocked(apiFetch).mockImplementation(async path => {
+    const response = await server(path);
+    if (path.includes("/students/") && !path.endsWith("/note")) {
+      const data = await response.json();
+      return Response.json({ ...data, items: [], total: 0 });
+    }
+    return response;
+  });
+  mount(true);
+  await screen.findByText("Ten uczeń nie ma wysłanych rozwiązań tego zadania.");
+  expect(await screen.findByDisplayValue("Notatka o uczniu")).toBeTruthy();
 });
