@@ -9,6 +9,7 @@ from app.core.security import create_access_token
 
 CASES = [
     {"test_type": "INPUT_OUTPUT", "config": {"input_data": "", "expected_output": "5\n"}},
+    {"test_type": "OUTPUT_CONTAINS", "config": {"input_data": "Julia", "expected_output": " Julia\n"}},
     {"test_type": "FUNCTION", "config": {"function_name": "area", "arguments": [2, 3], "expected_result": 6}},
     {"test_type": "STRUCTURAL", "config": {"rule_type": "USES_FOR"}},
 ]
@@ -29,6 +30,9 @@ def test_config_validation(case):
 
 @pytest.mark.parametrize("kind,config", [
     ("INPUT_OUTPUT", {}), ("INPUT_OUTPUT", {"expected_output": ""}),
+    ("OUTPUT_CONTAINS", {}), ("OUTPUT_CONTAINS", {"expected_output": ""}),
+    ("OUTPUT_CONTAINS", {"expected_output": 5}),
+    ("OUTPUT_CONTAINS", {"expected_output": "Julia", "case_sensitive": False}),
     ("FUNCTION", {"function_name": " ", "arguments": [], "expected_result": None}),
     ("FUNCTION", {"function_name": "f", "arguments": "[]", "expected_result": 1}),
     ("FUNCTION", {"function_name": "f", "arguments": []}),
@@ -64,7 +68,7 @@ def test_test_lifecycle_and_security(client, db_engine):
         response = client.post(path, json={"name": "Example", **case})
         assert response.status_code == 201, response.text
         items.append(response.json())
-    assert [t['position'] for t in items] == [1, 2, 3]
+    assert [t['position'] for t in items] == list(range(1, len(CASES) + 1))
     test_id = items[0]['id']
     assert client.patch(f'{path}/{test_id}', json={"is_hidden": True}).json()['is_hidden'] is True
     assert client.patch(f'{path}/{test_id}', json={"name": " "}).status_code == 422
@@ -74,7 +78,7 @@ def test_test_lifecycle_and_security(client, db_engine):
     for invalid in [reverse[:-1], [test_id] * 3, reverse + [999999]]:
         assert client.patch(path + '/reorder', json={"test_ids": invalid}).status_code == 422
     assert client.delete(f'{path}/{test_id}').status_code == 204
-    assert [t['position'] for t in client.get(path).json()] == [1, 2]
+    assert [t['position'] for t in client.get(path).json()] == list(range(1, len(CASES)))
     remaining = client.get(path).json()[0]['id']
     for index, status in [(1, 404), (2, 403)]:
         auth(index)

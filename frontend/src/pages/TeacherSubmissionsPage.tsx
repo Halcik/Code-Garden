@@ -38,6 +38,8 @@ function TestResult({ test }: { test: TestSnapshot }) {
     expectation = `${structuralRules[rule] ?? "Kod powinien spełniać zapisaną regułę"}${typeof config.expected_value === "string" && config.expected_value ? `: ${config.expected_value}` : ""}`;
   } else if (test.definition.test_type === "INPUT_OUTPUT" && typeof config.expected_output === "string") {
     expectation = `Oczekiwane wyjście: ${config.expected_output}`;
+  } else if (test.definition.test_type === "OUTPUT_CONTAINS" && typeof config.expected_output === "string") {
+    expectation = `Wyjście powinno zawierać fragment: ${config.expected_output}`;
   } else if (test.definition.test_type === "FUNCTION" && "expected_result" in config) {
     const args = Array.isArray(config.arguments) ? config.arguments.map(display).join(", ") : "";
     expectation = `${config.function_name ?? "Funkcja"}(${args}) powinno zwrócić: ${display(config.expected_result)}`;

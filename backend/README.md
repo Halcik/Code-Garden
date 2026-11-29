@@ -1,5 +1,21 @@
 # Code Garden — backend autoryzacji
 
+## Test outputu „zawiera”
+
+Typ `OUTPUT_CONTAINS` (w formularzu: „Output zawiera”) korzysta z konfiguracji
+`input_data` i niepustego `expected_output`, tak jak `INPUT_OUTPUT`. Test przechodzi,
+gdy program zakończy się poprawnie, a stdout zawiera oczekiwany fragment tekstu.
+Sprawdzany jest dosłowny fragment, bez wyrażeń regularnych. Wielkość liter,
+spacje, tabulatory i nowe linie mają znaczenie, również na końcu fragmentu.
+Jedynie końce linii CRLF są zamieniane na LF po obu stronach porównania.
+Sam biały znak jest poprawnym fragmentem; pusty tekst jest odrzucany.
+Przykładowo `Julia` pasuje do `Cześć Julia!`, ale nie do `Cześć julia!`.
+Zasady dotychczasowego testu `INPUT_OUTPUT` pozostają bez zmian.
+
+Przed uruchomieniem nowej wersji API wykonaj `alembic upgrade head`
+(migracja `0022` rozszerza ograniczenie typów w `task_tests`). Cofnięcie migracji
+wymaga wcześniejszego usunięcia lub zmiany definicji `OUTPUT_CONTAINS`.
+
 ## Limity wykonywania kodu
 
 `POST /student/tasks/{id}/run`, `/check` i `/submissions` korzystają ze wspólnego

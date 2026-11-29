@@ -1,6 +1,7 @@
 import { apiFetch } from "./client";
 import { TasksApiError } from "./tasks";
-export type TestType = "INPUT_OUTPUT" | "FUNCTION" | "STRUCTURAL";
+export type TestType = "INPUT_OUTPUT" | "OUTPUT_CONTAINS" | "FUNCTION" | "STRUCTURAL";
+export const OUTPUT_CONTAINS_DESCRIPTION = "Output musi zawierać podany fragment. Wielkość liter, spacje, tabulatory i nowe linie mają znaczenie. Końce linii Windows (CRLF) i Unix (LF) są traktowane jednakowo.";
 export type TestInput = { name: string; test_type: TestType; is_hidden: boolean; config: Record<string, unknown> };
 export type TaskTest = TestInput & { id: number; task_id: number; position: number; created_at: string; updated_at: string };
 export async function testRequest<T>(taskId: string, suffix = "", method = "GET", data?: unknown, signal?: AbortSignal): Promise<T> {

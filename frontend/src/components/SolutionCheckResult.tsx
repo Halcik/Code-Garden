@@ -1,4 +1,5 @@
 import type { CheckResult, SolutionTestResult } from "../api/studentTasks";
+import { OUTPUT_CONTAINS_DESCRIPTION } from "../api/taskTests";
 import ExecutionResult from "./ExecutionResult";
 import checkIcon from "../assets/student/test-check.svg";
 import failIcon from "../assets/student/test-fail.svg";
@@ -21,6 +22,7 @@ function preview(test: SolutionTestResult): string {
   const input = test.test_type === "FUNCTION" ? `${text(details.config.function_name)}(${(Array.isArray(details.config.arguments) ? details.config.arguments : []).map(text).join(", ")})` : text(details.config.input_data);
   const expected = test.test_type === "FUNCTION" ? details.config.expected_result : details.config.expected_output;
   const actual = test.test_type === "FUNCTION" ? details.actual_result ?? null : details.actual_output ?? "";
+  if (test.test_type === "OUTPUT_CONTAINS") return `${input} → oczekiwany fragment: ${text(expected)}${test.status === "failed" ? `, otrzymano: ${text(actual)}` : ""}`;
   return test.status === "passed" ? `${input} → ${text(expected)}` : `${input} → oczekiwano: ${text(expected)}, otrzymano: ${text(actual)}`;
 }
 
@@ -49,9 +51,10 @@ export default function SolutionCheckResult({ result }: { result: CheckResult })
       {test.is_public && test.details ? <details>
         <summary className="solution-test-row" aria-label={`Szczegóły testu ${test.number}`}><TestHeading test={test} /></summary>
         <div className="solution-test-details">
-        {test.test_type === "INPUT_OUTPUT" && <>
+        {(test.test_type === "INPUT_OUTPUT" || test.test_type === "OUTPUT_CONTAINS") && <>
           <Value label="Wejście:" value={test.details.config.input_data} />
-          <Value label="Oczekiwany wynik:" value={test.details.config.expected_output} />
+          <Value label={test.test_type === "OUTPUT_CONTAINS" ? "Oczekiwany fragment tekstu:" : "Oczekiwany wynik:"} value={test.details.config.expected_output} />
+          {test.test_type === "OUTPUT_CONTAINS" && <p>{OUTPUT_CONTAINS_DESCRIPTION}</p>}
           <Value label="Uzyskany wynik:" value={test.details.actual_output ?? ""} />
         </>}
         {test.test_type === "FUNCTION" && <>

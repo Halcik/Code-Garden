@@ -5,7 +5,7 @@ import type { TaskTest } from "../../api/taskTests";
 import { TasksApiError } from "../../api/tasks";
 import TaskTests from "./TaskTests";
 import { testRequest } from "../../api/taskTests";
-vi.mock("../../api/taskTests", () => ({ testRequest: vi.fn() }));
+vi.mock("../../api/taskTests", async importOriginal => ({ ...await importOriginal<typeof import("../../api/taskTests")>(), testRequest: vi.fn() }));
 const harness = vi.hoisted(() => ({ drop: (_event: DragEndEvent) => {}, retrySession: vi.fn() }));
 // Exercise the component's reorder contract independently of jsdom's missing layout.
 // Real keyboard sensor wiring is covered separately in TaskTests.dnd.test.tsx.
@@ -24,6 +24,38 @@ afterEach(() => { cleanup(); vi.restoreAllMocks(); vi.clearAllMocks(); vi.mocked
 const item = (id: number, overrides: Partial<TaskTest> = {}): TaskTest => ({ id, task_id: 7, position: id, name: `Test ${id}`, test_type: "INPUT_OUTPUT", config: { input_data: "", expected_output: "5\n" }, is_hidden: false, created_at: "", updated_at: "", ...overrides });
 function deferred<T>() { let resolve!: (value: T) => void; let reject!: (reason: unknown) => void; const promise = new Promise<T>((yes, no) => { resolve = yes; reject = no; }); return { promise, resolve, reject }; }
 const change = (label: string, value: string) => fireEvent.change(screen.getByLabelText(label), { target: { value } });
+
+it.each([false, true])("creates a contains test preserving whitespace and hidden=%s", async hidden => {
+  await open();
+  fireEvent.click(addButton());
+  change("Nazwa testu", "Powitanie");
+  change("Typ testu", "OUTPUT_CONTAINS");
+  expect(screen.getByText(/Wielkość liter, spacje, tabulatory i nowe linie mają znaczenie/)).toBeTruthy();
+  submit();
+  expect(screen.getByRole("alert").textContent).toContain("fragment tekstu");
+  expect(testRequest).toHaveBeenCalledTimes(1);
+  change("Dane wejściowe", "Julia");
+  change("Oczekiwany fragment tekstu", " Julia\n");
+  change("Widoczność", String(hidden));
+  submit();
+  await waitFor(() => expect(testRequest).toHaveBeenCalledWith("7", "", "POST", {
+    name: "Powitanie", test_type: "OUTPUT_CONTAINS", is_hidden: hidden,
+    config: { input_data: "Julia", expected_output: " Julia\n" },
+  }));
+});
+
+it("edits a contains test and switches to exact output while preserving config", async () => {
+  await open([item(1, { test_type: "OUTPUT_CONTAINS", config: { input_data: "Julia", expected_output: " Julia\n" } })]);
+  expect(screen.getByText("stdin: Julia → stdout zawiera: Julia")).toBeTruthy();
+  fireEvent.click(within(row("Test 1")).getByRole("button", { name: "Edytuj" }));
+  expect((screen.getByLabelText("Oczekiwany fragment tekstu") as HTMLTextAreaElement).value).toBe(" Julia\n");
+  change("Typ testu", "INPUT_OUTPUT");
+  submit();
+  await waitFor(() => expect(testRequest).toHaveBeenCalledWith("7", "/1", "PATCH", {
+    name: "Test 1", test_type: "INPUT_OUTPUT", is_hidden: false,
+    config: { input_data: "Julia", expected_output: " Julia\n" },
+  }));
+});
 
 it("updates readiness after loading and deleting the last saved test", async () => {
   vi.spyOn(window, "confirm").mockReturnValue(true);

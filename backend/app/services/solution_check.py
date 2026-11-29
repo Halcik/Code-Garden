@@ -131,8 +131,13 @@ async def check_solution(task, tests, source, service, *, include_hidden_details
                     execution = RunResponse.model_validate(await service.run_code(**submission,
                         python_version=task.python_version, time_limit_seconds=task.time_limit_seconds,
                         memory_limit_mb=task.memory_limit_mb))
-                    if definition.test_type == "INPUT_OUTPUT":
-                        passed = execution.status == "completed" and normalize_output(execution.stdout or "") == normalize_output(config["expected_output"])
+                    if definition.test_type in {"INPUT_OUTPUT", "OUTPUT_CONTAINS"}:
+                        if definition.test_type == "OUTPUT_CONTAINS":
+                            # Case-sensitive, literal substring; preserve all whitespace,
+                            # including trailing newlines. Only CRLF and LF are equivalent.
+                            passed = execution.status == "completed" and config["expected_output"].replace("\r\n", "\n") in (execution.stdout or "").replace("\r\n", "\n")
+                        else:
+                            passed = execution.status == "completed" and normalize_output(execution.stdout or "") == normalize_output(config["expected_output"])
                         if details:
                             details.actual_output = execution.stdout or ""
                             details.execution = execution

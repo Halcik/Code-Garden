@@ -42,7 +42,7 @@ class StructuralConfig(BaseModel):
 class TaskTestWrite(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True)
     name: str = Field(min_length=1, max_length=200)
-    test_type: Literal["INPUT_OUTPUT", "FUNCTION", "STRUCTURAL"]
+    test_type: Literal["INPUT_OUTPUT", "OUTPUT_CONTAINS", "FUNCTION", "STRUCTURAL"]
     config: dict[str, JsonValue]
     is_hidden: bool = False
 
@@ -55,7 +55,8 @@ class TaskTestWrite(BaseModel):
 
     @model_validator(mode="after")
     def validate_config(self):
-        schema = {"INPUT_OUTPUT": InputOutputConfig, "FUNCTION": FunctionConfig, "STRUCTURAL": StructuralConfig}[self.test_type]
+        schema = {"INPUT_OUTPUT": InputOutputConfig, "OUTPUT_CONTAINS": InputOutputConfig,
+                  "FUNCTION": FunctionConfig, "STRUCTURAL": StructuralConfig}[self.test_type]
         self.config = schema.model_validate(self.config).model_dump()
         return self
 
@@ -63,7 +64,7 @@ class TaskTestWrite(BaseModel):
 class TaskTestPatch(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True)
     name: str | None = None
-    test_type: Literal["INPUT_OUTPUT", "FUNCTION", "STRUCTURAL"] | None = None
+    test_type: Literal["INPUT_OUTPUT", "OUTPUT_CONTAINS", "FUNCTION", "STRUCTURAL"] | None = None
     config: dict[str, JsonValue] | None = None
     is_hidden: bool | None = None
 

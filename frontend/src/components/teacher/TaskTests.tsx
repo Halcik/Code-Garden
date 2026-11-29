@@ -4,17 +4,18 @@ import { DndContext, closestCenter } from "@dnd-kit/core";
 import type { DragEndEvent } from "@dnd-kit/core";
 import { SortableContext, verticalListSortingStrategy } from "@dnd-kit/sortable";
 import { useListSensors, useSortableRow, reorderList } from "./sortableList";
-import { testRequest } from "../../api/taskTests";
+import { OUTPUT_CONTAINS_DESCRIPTION, testRequest } from "../../api/taskTests";
 import type { TaskTest, TestInput, TestType } from "../../api/taskTests";
 import { TasksApiError } from "../../api/tasks";
 import { useAuth } from "../../auth/AuthProvider";
 import EditorIcon from "./EditorIcon";
 import { useDraftItems } from "./useDraftItems";
-const types: Record<TestType, string> = { INPUT_OUTPUT: "Input / Output", FUNCTION: "Test funkcji", STRUCTURAL: "Test strukturalny" };
+const types: Record<TestType, string> = { INPUT_OUTPUT: "Input / Output", OUTPUT_CONTAINS: "Output zawiera", FUNCTION: "Test funkcji", STRUCTURAL: "Test strukturalny" };
 const rules: Record<string, string> = { FUNCTION_EXISTS: "Istnieje funkcja", CLASS_EXISTS: "Istnieje klasa", CALLS_FUNCTION: "Wywołano funkcję", USES_FOR: "Użyto pętli for", USES_WHILE: "Użyto pętli while", USES_IF: "Użyto instrukcji if" };
 function summary(test: TaskTest) {
   const c = test.config;
   if (test.test_type === "INPUT_OUTPUT") return `stdin: ${c.input_data || "(puste)"} → stdout: ${c.expected_output}`;
+  if (test.test_type === "OUTPUT_CONTAINS") return `stdin: ${c.input_data || "(puste)"} → stdout zawiera: ${c.expected_output}`;
   if (test.test_type === "FUNCTION") return `${c.function_name}(${JSON.stringify(c.arguments)}) → ${JSON.stringify(c.expected_result)}`;
   return `${rules[String(c.rule_type)]} ${c.expected_value || ""}`;
 }
@@ -47,8 +48,8 @@ function TestForm({ initial, busy, save, close }: { initial: TaskTest | null; bu
     event.preventDefault(); setError("");
     let config: Record<string, unknown>;
     if (!name.trim()) { setError("Podaj nazwę testu."); return; }
-    if (type === "INPUT_OUTPUT") {
-      if (!output.length) { setError("Podaj oczekiwany output."); return; }
+    if (type === "INPUT_OUTPUT" || type === "OUTPUT_CONTAINS") {
+      if (!output.length) { setError(type === "OUTPUT_CONTAINS" ? "Podaj oczekiwany fragment tekstu." : "Podaj oczekiwany output."); return; }
       config = { input_data: input, expected_output: output };
     } else if (type === "FUNCTION") {
       if (!fn.trim()) { setError("Podaj nazwę funkcji."); return; }
@@ -69,7 +70,7 @@ function TestForm({ initial, busy, save, close }: { initial: TaskTest | null; bu
     <fieldset disabled={busy}>
       <label>Nazwa testu<input ref={first} maxLength={200} required value={name} onChange={e => setName(e.target.value)} /></label>
       <label>Typ testu<select value={type} onChange={e => setType(e.target.value as TestType)}>{Object.entries(types).map(([key, label]) => <option key={key} value={key}>{label}</option>)}</select></label>
-      {type === "INPUT_OUTPUT" && <><label>Dane wejściowe<textarea rows={3} value={input} onChange={e => setInput(e.target.value)} /></label><label>Oczekiwany output<textarea rows={3} required value={output} onChange={e => setOutput(e.target.value)} /></label></>}
+      {(type === "INPUT_OUTPUT" || type === "OUTPUT_CONTAINS") && <><label>Dane wejściowe<textarea rows={3} value={input} onChange={e => setInput(e.target.value)} /></label><label>{type === "OUTPUT_CONTAINS" ? "Oczekiwany fragment tekstu" : "Oczekiwany output"}<textarea rows={3} required value={output} onChange={e => setOutput(e.target.value)} /></label>{type === "OUTPUT_CONTAINS" && <p>{OUTPUT_CONTAINS_DESCRIPTION}</p>}</>}
       {type === "FUNCTION" && <><label>Nazwa funkcji<input required value={fn} onChange={e => setFn(e.target.value)} placeholder="pole_prostokata" /></label><label>Argumenty (tablica JSON)<textarea required value={args} onChange={e => setArgs(e.target.value)} placeholder="[2, 3]" /></label><label>Oczekiwany wynik (JSON)<textarea required value={result} onChange={e => setResult(e.target.value)} placeholder="6" /></label></>}
       {type === "STRUCTURAL" && <><label>Typ reguły<select value={rule} onChange={e => setRule(e.target.value)}>{Object.entries(rules).map(([key, label]) => <option key={key} value={key}>{label}</option>)}</select></label>{needsName && <label>Oczekiwana nazwa<input required value={expected} onChange={e => setExpected(e.target.value)} /></label>}</>}
       <label>Widoczność<select value={String(hidden)} onChange={e => setHidden(e.target.value === "true")}><option value="false">Publiczny</option><option value="true">Ukryty</option></select></label>
