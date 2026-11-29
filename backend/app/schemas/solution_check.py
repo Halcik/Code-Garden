@@ -28,7 +28,7 @@ class PublicTestDetails(BaseModel):
 class TestResult(BaseModel):
     number: int
     position: int
-    test_type: Literal["INPUT_OUTPUT", "FUNCTION", "STRUCTURAL"]
+    test_type: Literal["INPUT_OUTPUT", "OUTPUT_CONTAINS", "OUTPUT_REGEX", "OUTPUT_NUMBER", "FUNCTION", "STRUCTURAL", "OBJECT"]
     is_public: bool
     status: Literal["passed", "failed"]
     details: PublicTestDetails | None = None

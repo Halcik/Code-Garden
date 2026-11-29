@@ -33,7 +33,7 @@ export async function listStudentTasks(filters: CatalogFilters, signal: AbortSig
 
 export type RunResult = { status: "completed" | "execution_error" | "time_limit_exceeded"; stdout: string | null; stderr: string | null; exit_code: number | null; time: number | null; memory: number | null };
 export type SolutionTestResult = {
-  number: number; position: number; test_type: "INPUT_OUTPUT" | "FUNCTION" | "STRUCTURAL";
+  number: number; position: number; test_type: "INPUT_OUTPUT" | "OUTPUT_CONTAINS" | "OUTPUT_REGEX" | "OUTPUT_NUMBER" | "FUNCTION" | "STRUCTURAL" | "OBJECT";
   is_public: boolean; status: "passed" | "failed";
   details?: { name: string; config: Record<string, unknown>; actual_output?: string; actual_result?: unknown; has_actual_result?: boolean; execution?: RunResult; message?: string };
 };

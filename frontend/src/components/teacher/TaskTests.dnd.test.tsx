@@ -3,7 +3,7 @@ import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/re
 import TaskTests from "./TaskTests";
 import { testRequest } from "../../api/taskTests";
 import type { TaskTest } from "../../api/taskTests";
-vi.mock("../../api/taskTests", () => ({ testRequest: vi.fn() }));
+vi.mock("../../api/taskTests", async importOriginal => ({ ...await importOriginal<typeof import("../../api/taskTests")>(), testRequest: vi.fn() }));
 vi.mock("../../auth/AuthProvider", () => ({ useAuth: () => ({ retrySession: vi.fn() }) }));
 vi.mock("./EditorIcon", () => ({ default: () => <span /> }));
 afterEach(() => { cleanup(); vi.restoreAllMocks(); vi.mocked(testRequest).mockReset(); });

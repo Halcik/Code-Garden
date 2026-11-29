@@ -40,6 +40,54 @@ def test_exact_normalization(stdout, expected):
     assert result.results[0].details.actual_output == stdout
 
 
+@pytest.mark.parametrize("fragment,stdout,expected", [
+    ("Julia", "Julia", True),
+    ("Julia", "Cześć Julia!", True),
+    ("Julia", "Witaj, Julia! Miło Cię poznać.", True),
+    ("Julia", "Witaj, julia!", False),
+    ("Julia", "Witaj, Julka!", False),
+    ("Julia", "", False),
+    (" Julia ", "Julia", False),
+    ("Julia Maria", "Julia  Maria", False),
+    ("Julia Maria", "Julia\tMaria", False),
+    ("Julia Maria", "Julia\nMaria", False),
+    ("Julia\nMaria", "Julia\r\nMaria", True),
+    ("Julia\r\nMaria", "Julia\nMaria", True),
+    ("Julia\n", "Julia", False),
+    ("\n", "Julia", False),
+    ("\n", "Julia\n", True),
+    (" ", "Julia Maria", True),
+    (".*", "Julia", False),
+    (".*", "Wynik: .*", True),
+])
+def test_output_contains(fragment, stdout, expected):
+    runner = service({"status": "completed", "stdout": stdout})
+    result = check([item("OUTPUT_CONTAINS", {"input_data": "Julia", "expected_output": fragment})], runner)
+    assert result.all_passed == expected
+    assert result.passed == int(expected)
+    assert result.results[0].test_type == "OUTPUT_CONTAINS"
+    assert result.results[0].details.actual_output == stdout
+    assert runner.run_code.await_args.kwargs["stdin"] == "Julia"
+
+
+@pytest.mark.parametrize("status", ["execution_error", "time_limit_exceeded"])
+def test_contains_requires_successful_execution_and_ignores_stderr(status):
+    definition = item("OUTPUT_CONTAINS", {"expected_output": "Julia"})
+    assert not check([definition], service({"status": status, "stdout": "Julia"})).all_passed
+    assert not check([definition], service({"status": "completed", "stderr": "Julia"})).all_passed
+
+
+def test_contains_hidden_details_are_private_and_available_to_teacher():
+    definition = item("OUTPUT_CONTAINS", {"input_data": "SECRET input", "expected_output": "SECRET"}, hidden=True)
+    task = SimpleNamespace(python_version="3.13", time_limit_seconds=15, memory_limit_mb=128)
+    for include_hidden in (False, True):
+        runner = service({"status": "completed", "stdout": "SECRET output"})
+        result = asyncio.run(check_solution(task, [definition], "print(input())", runner,
+                                           include_hidden_details=include_hidden))
+        assert result.all_passed
+        assert ("SECRET" in result.model_dump_json(exclude_none=True)) == include_hidden
+
+
 def test_all_tests_run_in_stored_order_and_use_task_limits():
     runner = service({"status": "execution_error", "stderr": "ValueError: bad"},
                      {"status": "time_limit_exceeded"}, {"status": "completed", "stdout": "ok"})
@@ -65,6 +113,7 @@ def test_hidden_output_and_diagnostics_never_serialized(status):
     ("FUNCTION_EXISTS", "f", "def f(): pass"), ("CLASS_EXISTS", "C", "class C: pass"),
     ("CALLS_FUNCTION", "math.sqrt", "math.sqrt(4)"), ("USES_FOR", None, "for i in []: pass"),
     ("USES_WHILE", None, "while False: pass"), ("USES_IF", None, "if True: pass"),
+    ("VARIABLE_EXISTS", "x", "x = 1"), ("VARIABLE_USED", "x", "x = 1\nprint(x)"),
 ])
 def test_structural_ast_pass_fail(rule, value, source):
     runner = service()
@@ -154,8 +203,8 @@ def test_suite_timeout_is_technical():
 def test_structural_parser_uses_task_interpreter_and_never_backend_ast(version, monkeypatch):
     import ast
     source = 'def render():\n    return t"Hello {name}"\n'
-    facts = dict(syntax_valid=version == "3.14", functions=["render"] if version == "3.14" else [],
-                 classes=[], calls=[], uses_for=False, uses_while=False, uses_if=False)
+    facts = analyze_structure("")
+    facts.update(syntax_valid=version == "3.14", functions=["render"] if version == "3.14" else [])
     runner = service({"status": "completed", "stdout": json.dumps(facts)})
     task = SimpleNamespace(python_version=version, time_limit_seconds=15, memory_limit_mb=128)
     # Backend 3.13 cannot parse this syntax. It must never attempt to do so.

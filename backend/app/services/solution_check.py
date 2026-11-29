@@ -14,6 +14,7 @@ from app.schemas.execution import RunResponse
 from app.schemas.solution_check import CheckResponse, PublicTestDetails, TestResult
 from app.schemas.task_test import TaskTestWrite
 from app.services.judge0 import Judge0Error
+from app.services.test_comparison import invocation_matches, output_matches
 
 
 def normalize_output(value: str) -> str:
@@ -43,9 +44,21 @@ class StructuralAnalysis(BaseModel):
     functions: list[str]
     classes: list[str]
     calls: list[str]
+    variables: list[str]
+    used_variables: list[str]
+    modules: list[str]
+    methods: list[str]
+    inheritance: list[str]
+    call_names: list[str]
     uses_for: bool
     uses_while: bool
     uses_if: bool
+    uses_else: bool
+    uses_elif: bool
+    uses_try_except: bool
+    uses_list_comprehension: bool
+    uses_lambda: bool
+    uses_match: bool
 
 
 @lru_cache(maxsize=1)
@@ -57,9 +70,18 @@ def structural_passes(analysis, config):
     if not analysis.syntax_valid:
         return False
     rule, value = config["rule_type"], config.get("expected_value")
-    return {"FUNCTION_EXISTS": value in analysis.functions, "CLASS_EXISTS": value in analysis.classes,
-            "CALLS_FUNCTION": value in analysis.calls, "USES_FOR": analysis.uses_for,
+    found = {"FUNCTION_EXISTS": value in analysis.functions, "CLASS_EXISTS": value in analysis.classes,
+            "CALLS_FUNCTION": value in analysis.calls or value in analysis.call_names,
+            "VARIABLE_EXISTS": value in analysis.variables, "VARIABLE_USED": value in analysis.used_variables,
+            "IMPORTS_MODULE": any(module == value or module.startswith(str(value) + ".") for module in analysis.modules),
+            "METHOD_EXISTS": f"{config.get('class_name')}.{value}" in analysis.methods,
+            "USES_INHERITANCE": f"{config.get('class_name')}:{value}" in analysis.inheritance,
+            "USES_ELSE": analysis.uses_else, "USES_ELIF": analysis.uses_elif,
+            "USES_TRY_EXCEPT": analysis.uses_try_except, "USES_LIST_COMPREHENSION": analysis.uses_list_comprehension,
+            "USES_LAMBDA": analysis.uses_lambda, "USES_MATCH": analysis.uses_match,
+            "USES_FOR": analysis.uses_for,
             "USES_WHILE": analysis.uses_while, "USES_IF": analysis.uses_if}[rule]
+    return not found if config.get("occurrence") == "FORBIDDEN" else found
 
 
 async def analyze_in_task_interpreter(task, source, service):
@@ -97,6 +119,21 @@ _check()
                 additional_files=base64.b64encode(archive.getvalue()).decode())
 
 
+def invocation_submission(source, config, marker, kind):
+    archive = io.BytesIO()
+    with zipfile.ZipFile(archive, "w", zipfile.ZIP_DEFLATED) as files:
+        files.writestr("solution.py", source)
+    data = {"kind": kind, "marker": marker, "name": config["function_name" if kind == "FUNCTION" else "class_name"],
+            "arguments": config.get("arguments", []), "keyword_arguments": config.get("keyword_arguments", {}),
+            "capture_result": "expected_result" in config}
+    if kind == "OBJECT":
+        data["steps"] = [{**{key: value for key, value in step.items()
+                          if key in {"kind", "name", "arguments", "keyword_arguments"}},
+                          "capture_result": "expected_result" in step} for step in config["steps"]]
+    return dict(source_code=Path(__file__).with_name("invocation_runner.py").read_text(encoding="utf-8"),
+                stdin=json.dumps(data), additional_files=base64.b64encode(archive.getvalue()).decode())
+
+
 async def check_solution(task, tests, source, service, *, include_hidden_details=False):
     # Validate stored definitions before any execution; malformed teacher data is
     # an infrastructure/configuration error, never a failed student solution.
@@ -126,13 +163,21 @@ async def check_solution(task, tests, source, service, *, include_hidden_details
                         details.message = "Nie można przeanalizować struktury kodu. Sprawdź składnię Pythona."
                 else:
                     marker = secrets.token_hex(24)
-                    submission = (function_submission(source, config, marker) if definition.test_type == "FUNCTION"
-                                  else dict(source_code=source, stdin=config["input_data"]))
+                    kind = definition.test_type
+                    advanced = kind == "OBJECT" or (kind == "FUNCTION" and any(key in config for key in (
+                        "keyword_arguments", "expected_exception", "expected_arguments", "expected_keyword_arguments",
+                        "absolute_tolerance", "relative_tolerance")))
+                    if advanced:
+                        submission = invocation_submission(source, config, marker, kind)
+                    elif kind == "FUNCTION":
+                        submission = function_submission(source, config, marker)
+                    else:
+                        submission = dict(source_code=source, stdin=config["input_data"])
                     execution = RunResponse.model_validate(await service.run_code(**submission,
                         python_version=task.python_version, time_limit_seconds=task.time_limit_seconds,
                         memory_limit_mb=task.memory_limit_mb))
-                    if definition.test_type == "INPUT_OUTPUT":
-                        passed = execution.status == "completed" and normalize_output(execution.stdout or "") == normalize_output(config["expected_output"])
+                    if kind in {"INPUT_OUTPUT", "OUTPUT_CONTAINS", "OUTPUT_REGEX", "OUTPUT_NUMBER"}:
+                        passed = execution.status == "completed" and await output_matches(kind, execution.stdout or "", config)
                         if details:
                             details.actual_output = execution.stdout or ""
                             details.execution = execution
@@ -141,13 +186,19 @@ async def check_solution(task, tests, source, service, *, include_hidden_details
                             try:
                                 encoded = (execution.stdout or "").rsplit("\n" + marker, 1)[1]
                                 actual = json.loads(encoded, parse_constant=invalid_constant)
-                                passed = json_equal(actual, config["expected_result"])
+                                if kind == "OBJECT":
+                                    passed = isinstance(actual, list) and len(actual) == len(config["steps"]) and all(
+                                        invocation_matches(value, step) for value, step in zip(actual, config["steps"]))
+                                elif advanced:
+                                    passed = invocation_matches(actual, config)
+                                else:
+                                    passed = json_equal(actual, config["expected_result"])
                                 if details:
                                     details.actual_result = actual
                                     details.has_actual_result = True
                             except (IndexError, ValueError, RecursionError):
                                 if details:
-                                    details.message = "Funkcja nie zwróciła poprawnej wartości JSON."
+                                    details.message = "Test obiektu nie zwrócił poprawnego wyniku JSON." if kind == "OBJECT" else "Funkcja nie zwróciła poprawnej wartości JSON."
                         if details:
                             # Only public arguments exist in this sandbox. Do not
                             # display protocol output as the student's stdout.

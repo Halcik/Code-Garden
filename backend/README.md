@@ -1,5 +1,141 @@
 # Code Garden — backend autoryzacji
 
+## Rozszerzone testy
+
+Przed uruchomieniem nowej wersji API wykonaj `alembic upgrade head` — migracja
+`0023` dodaje typy `OUTPUT_REGEX`, `OUTPUT_NUMBER` i `OBJECT` do ograniczenia tabeli
+`task_tests`. Starsze definicje zachowują dotychczasowe zasady porównań, a nowe
+opcje są domyślnie wyłączone. Cofnięcie migracji wymaga wcześniejszego usunięcia
+lub zmiany definicji korzystających z nowych typów.
+
+### Struktura kodu
+
+Wszystkie reguły przyjmują opcjonalne `occurrence`: `REQUIRED` (domyślnie) lub
+`FORBIDDEN`. Błąd składni nie zalicza żadnej reguły, także zakazu. Analiza AST
+nie wykonuje kodu i obejmuje również niewykonywane gałęzie.
+
+| Reguła | Konfiguracja i znaczenie |
+| --- | --- |
+| `IMPORTS_MODULE` | `expected_value`: moduł źródłowy importu, także `from … import` i aliasy; import podmodułu potwierdza moduł nadrzędny; importy względne pomijamy |
+| `METHOD_EXISTS` | `class_name` i `expected_value`: metoda bezpośrednio zdefiniowana w ciele wskazanej klasy, także `async def`; bez metod odziedziczonych |
+| `USES_INHERITANCE` | `class_name` i `expected_value`: bezpośrednia klasa bazowa zapisana w AST, także `module.Base`; aliasy nie są rozwiązywane |
+| `USES_ELSE` | `else` instrukcji warunkowej; nie obejmuje `else` pętli ani `try` |
+| `USES_ELIF` | Warunek `elif`; `else` z zagnieżdżonym `if` nie jest `elif` |
+| `USES_TRY_EXCEPT` | `try` z co najmniej jednym `except` lub `except*`; samo `finally` nie wystarcza |
+| `USES_LIST_COMPREHENSION` | Wyrażenie listowe; bez generatorów i wyrażeń zbiorowych/słownikowych |
+| `USES_LAMBDA` | Funkcja anonimowa |
+| `USES_MATCH` | Instrukcja `match/case` |
+
+`CALLS_FUNCTION` z prostą nazwą (np. `sort`) sprawdza również nazwę metody
+(`lista.sort()` i `stworz_liste().sort()`). Nazwa z kropką (np. `math.sqrt`)
+wymaga dokładnie takiej postaci wywołania w AST. Zakaz `sort` nie obejmuje
+`sorted` — można dodać osobną regułę. Nie jest to analiza aliasów ani przepływu danych.
+
+### Output
+
+- `INPUT_OUTPUT` dopuszcza teraz `expected_output: ""` i wtedy wymaga pustego
+  stdout: samo `print()` nie zalicza testu. Dla niepustych oczekiwań nadal
+  ignoruje końcowe nowe linie. Jawnie włączona normalizacja białych znaków
+  pozwala traktować biały tekst jako pusty.
+- `ignore_case: true` stosuje Unicode `casefold()` dla porównania dokładnego
+  i fragmentu. Domyślnie wielkość liter ma znaczenie.
+- `ignore_whitespace: true` zamienia sekwencje białych znaków na pojedyncze spacje
+  i usuwa je z początku/końca. `a b` nie jest równoważne `ab`.
+- `OUTPUT_REGEX` przyjmuje w `expected_output` wzorzec Pythona, maksymalnie 2048
+  znaków. Używa `fullmatch`, także dla końcowej nowej linii. `ignore_case` włącza
+  `re.IGNORECASE`, a `ignore_whitespace` normalizuje wyłącznie stdout. Przykład
+  wzorca daty: `\d{4}-\d{2}-\d{2}\n?`. Porównanie działa w osobnym procesie
+  z limitem 1 s; przekroczenie limitu daje błąd konfiguracji/usługi 503, bez
+  fałszywego wyniku ucznia. Proces otrzymuje wyłącznie teksty jako JSON,
+  nigdy wykonywalny kod ucznia.
+- `OUTPUT_NUMBER` wymaga całego stdout jako jednej skończonej liczby (pomija
+  otaczające białe znaki), np. `3.14159\n`. `NaN`, nieskończoność i dodatkowe
+  komunikaty nie przechodzą. `expected_output` również zawiera tekst liczby.
+
+Tolerancje `absolute_tolerance` i `relative_tolerance` są nieujemnymi,
+skończonymi liczbami; domyślnie obie wynoszą 0. Porównanie spełnia warunek
+`abs(actual - expected) <= max(absolute_tolerance, relative_tolerance * max(abs(actual), abs(expected)))`.
+Dotyczy to outputu liczbowego, wartości funkcji, stanu argumentów i kroków obiektów.
+W kolekcjach JSON tolerancja działa rekurencyjnie, zachowując strukturę i kolejność
+list. Wartości logiczne pozostają odrębne od liczb.
+
+### Funkcje i obiekty
+
+`FUNCTION` nadal wymaga `function_name` i `arguments`. Opcjonalne
+`keyword_arguments` jest obiektem JSON przekazywanym jako `**kwargs`.
+Można oczekiwać `expected_result` (również `null`), `expected_exception`
+(nazwa klasy wyjątku, także jej podklasy) lub stanu argumentów po wywołaniu:
+`expected_arguments` i `expected_keyword_arguments`. Stan argumentów można
+sprawdzać razem z wynikiem lub samodzielnie. Oczekiwany wyjątek jest osobnym,
+wykluczającym się trybem. Wyjątek przy importowaniu rozwiązania nie zalicza
+testu oczekiwanego wyjątku z funkcji.
+
+Przykład sortowania w miejscu:
+
+```json
+{"function_name":"sortuj","arguments":[[3,1,2]],"expected_arguments":[[1,2,3]]}
+```
+
+`OBJECT` tworzy nową instancję `class_name` z `arguments` i `keyword_arguments`.
+Następnie wykonuje od 1 do 50 kroków `steps`, kolejno na tej samej instancji:
+
+- `CALL`: `name`, opcjonalne `arguments` i `keyword_arguments`; może sprawdzać
+  `expected_result` albo `expected_exception`. Bez oczekiwania wymaga poprawnego
+  wykonania, również gdy metoda zwraca obiekt nieserializowalny do JSON.
+- `ATTRIBUTE`: `name` i wymagane `expected_result`, odczyt atrybutu po poprzednich krokach.
+
+Każdy krok może mieć własną tolerancję. Wyniki są utrwalane po każdym kroku,
+zanim następny krok zmieni obiekt. Cały test musi się zmieścić w limitach zadania.
+Nieoczekiwany wyjątek, błąd konstruktora lub niezgodny krok oznacza niezaliczenie.
+Oczekiwania pozostają na backendzie; do Judge0 trafiają wyłącznie kod ucznia
+i dane potrzebne do wywołań. Publiczne wyniki są widoczne uczniowi, prywatne
+pozostają dostępne nauczycielowi w istniejącej historii rozwiązań.
+
+```json
+{"class_name":"Player","keyword_arguments":{"hp":5},"steps":[
+  {"kind":"CALL","name":"heal","arguments":[3]},
+  {"kind":"ATTRIBUTE","name":"hp","expected_result":8}
+]}
+```
+
+## Testy strukturalne zmiennych
+
+Reguły `VARIABLE_EXISTS` („Zmienna istnieje”) i `VARIABLE_USED` („Zmienna została
+użyta”) przyjmują w `expected_value` nazwę zmiennej Pythona. Wielkość liter ma
+znaczenie. Analizator AST działa w interpreterze zadania w Judge0, bez wykonywania
+kodu ucznia. Nowe reguły korzystają z istniejącego typu `STRUCTURAL` i konfiguracji
+JSONB, więc nie wymagają dodatkowej migracji.
+
+Istnienie oznacza związanie nazwy: cel przypisania (także adnotowanego), parametr,
+zmienna pętli lub comprehension, `with ... as`, import, `except ... as` lub
+przechwycenie we wzorcu `match`. Użycie oznacza odczyt nazwy (`ast.Name` z `Load`),
+także w wyrażeniu f-stringa. `x += 1` jest zarówno przypisaniem, jak i odczytem.
+Samo `x = 1`, ponowne przypisanie i `del x` nie są odczytem. Komentarze, zwykłe
+napisy i nazwy atrybutów (`obiekt.x`) nie potwierdzają zmiennej `x`.
+
+Reguły są niezależne i obejmują wszystkie zakresy w kodzie, w tym ciała funkcji
+i niewykonywane gałęzie. To analiza składniowa, bez sprawdzania kolejności,
+przepływu sterowania i zgodności zakresów. Samo `print(x)` potwierdza odczyt `x`,
+ale nie jej istnienie. Definicje funkcji i klas mają osobne dotychczasowe reguły.
+Błąd składni oznacza niezaliczenie testów strukturalnych.
+
+## Test outputu „zawiera”
+
+Typ `OUTPUT_CONTAINS` (w formularzu: „Output zawiera”) korzysta z konfiguracji
+`input_data` i niepustego `expected_output`. Test przechodzi,
+gdy program zakończy się poprawnie, a stdout zawiera oczekiwany fragment tekstu.
+Sprawdzany jest dosłowny fragment, bez wyrażeń regularnych. Wielkość liter,
+spacje, tabulatory i nowe linie mają znaczenie, również na końcu fragmentu.
+Jedynie końce linii CRLF są zamieniane na LF po obu stronach porównania.
+Sam biały znak jest poprawnym fragmentem; pusty tekst jest odrzucany.
+Przykładowo `Julia` pasuje do `Cześć Julia!`, ale nie do `Cześć julia!`.
+Opis dotyczy ustawień domyślnych; opcje ignorowania wielkości liter i białych
+znaków są dostępne w formularzu. `INPUT_OUTPUT` dopuszcza także pusty output.
+
+Przed uruchomieniem nowej wersji API wykonaj `alembic upgrade head`
+(migracja `0022` rozszerza ograniczenie typów w `task_tests`). Cofnięcie migracji
+wymaga wcześniejszego usunięcia lub zmiany definicji `OUTPUT_CONTAINS`.
+
 ## Limity wykonywania kodu
 
 `POST /student/tasks/{id}/run`, `/check` i `/submissions` korzystają ze wspólnego

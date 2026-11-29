@@ -1,22 +1,24 @@
 import { useEffect, useRef, useState } from "react";
-import type { FormEvent } from "react";
 import { DndContext, closestCenter } from "@dnd-kit/core";
 import type { DragEndEvent } from "@dnd-kit/core";
 import { SortableContext, verticalListSortingStrategy } from "@dnd-kit/sortable";
 import { useListSensors, useSortableRow, reorderList } from "./sortableList";
-import { testRequest } from "../../api/taskTests";
+import { structuralSummary, testRequest } from "../../api/taskTests";
 import type { TaskTest, TestInput, TestType } from "../../api/taskTests";
 import { TasksApiError } from "../../api/tasks";
 import { useAuth } from "../../auth/AuthProvider";
 import EditorIcon from "./EditorIcon";
 import { useDraftItems } from "./useDraftItems";
-const types: Record<TestType, string> = { INPUT_OUTPUT: "Input / Output", FUNCTION: "Test funkcji", STRUCTURAL: "Test strukturalny" };
-const rules: Record<string, string> = { FUNCTION_EXISTS: "Istnieje funkcja", CLASS_EXISTS: "Istnieje klasa", CALLS_FUNCTION: "Wywołano funkcję", USES_FOR: "Użyto pętli for", USES_WHILE: "Użyto pętli while", USES_IF: "Użyto instrukcji if" };
+import TestForm from "./TaskTestForm";
+export const types: Record<TestType, string> = { INPUT_OUTPUT: "Input / Output", OUTPUT_CONTAINS: "Output zawiera", OUTPUT_REGEX: "Output pasuje do regex", OUTPUT_NUMBER: "Output liczbowy", FUNCTION: "Test funkcji", STRUCTURAL: "Test strukturalny", OBJECT: "Test obiektu" };
 function summary(test: TaskTest) {
   const c = test.config;
   if (test.test_type === "INPUT_OUTPUT") return `stdin: ${c.input_data || "(puste)"} → stdout: ${c.expected_output}`;
-  if (test.test_type === "FUNCTION") return `${c.function_name}(${JSON.stringify(c.arguments)}) → ${JSON.stringify(c.expected_result)}`;
-  return `${rules[String(c.rule_type)]} ${c.expected_value || ""}`;
+  if (test.test_type === "OUTPUT_CONTAINS") return `stdin: ${c.input_data || "(puste)"} → stdout zawiera: ${c.expected_output}`;
+  if (test.test_type === "FUNCTION") return `${c.function_name}(${JSON.stringify(c.arguments)}${c.keyword_arguments ? `, ${JSON.stringify(c.keyword_arguments)}` : ""}) → ${c.expected_exception ? `wyjątek ${c.expected_exception}` : "expected_result" in c ? JSON.stringify(c.expected_result) : "stan argumentów po wywołaniu"}`;
+  if (test.test_type === "OBJECT") return `${c.class_name} · ${Array.isArray(c.steps) ? c.steps.length : 0} kroków`;
+  if (test.test_type === "OUTPUT_REGEX" || test.test_type === "OUTPUT_NUMBER") return `stdin: ${c.input_data || "(puste)"} → ${types[test.test_type]}: ${c.expected_output}`;
+  return structuralSummary(c);
 }
 function TestRow({ test, disabled, edit, remove, hideActions = false }: { test: TaskTest; disabled: boolean; edit: () => void; remove: () => void; hideActions?: boolean }) {
   const { attributes, listeners, setNodeRef, setActivatorNodeRef, style } = useSortableRow(test.id, disabled);
@@ -26,56 +28,6 @@ function TestRow({ test, disabled, edit, remove, hideActions = false }: { test: 
     <span className={`user-badge ${test.is_hidden ? "task-draft" : "status-active"}`}>{test.is_hidden ? "Ukryty" : "Publiczny"}</span>
     {!hideActions && <><button type="button" className="admin-text-button" disabled={disabled} onClick={edit}>Edytuj</button><button type="button" className="admin-text-button" disabled={disabled} onClick={remove}>Usuń</button></>}
   </div>;
-}
-function TestForm({ initial, busy, save, close }: { initial: TaskTest | null; busy: boolean; save: (data: TestInput) => void; close: () => void }) {
-  const [type, setType] = useState<TestType>(initial?.test_type || "INPUT_OUTPUT");
-  const [name, setName] = useState(initial?.name || "");
-  const [hidden, setHidden] = useState(initial?.is_hidden || false);
-  const c = initial?.config;
-  const [input, setInput] = useState(String(c?.input_data ?? ""));
-  const [output, setOutput] = useState(String(c?.expected_output ?? ""));
-  const [fn, setFn] = useState(String(c?.function_name ?? ""));
-  const [args, setArgs] = useState(c && "arguments" in c ? JSON.stringify(c.arguments) : "");
-  const [result, setResult] = useState(c && "expected_result" in c ? JSON.stringify(c.expected_result) : "");
-  const [rule, setRule] = useState(String(c?.rule_type ?? "FUNCTION_EXISTS"));
-  const [expected, setExpected] = useState(String(c?.expected_value ?? ""));
-  const [error, setError] = useState("");
-  const needsName = ["FUNCTION_EXISTS", "CLASS_EXISTS", "CALLS_FUNCTION"].includes(rule);
-  const first = useRef<HTMLInputElement>(null);
-  useEffect(() => { first.current?.focus(); }, []);
-  function submit(event: FormEvent) {
-    event.preventDefault(); setError("");
-    let config: Record<string, unknown>;
-    if (!name.trim()) { setError("Podaj nazwę testu."); return; }
-    if (type === "INPUT_OUTPUT") {
-      if (!output.length) { setError("Podaj oczekiwany output."); return; }
-      config = { input_data: input, expected_output: output };
-    } else if (type === "FUNCTION") {
-      if (!fn.trim()) { setError("Podaj nazwę funkcji."); return; }
-      try {
-        const argumentsValue: unknown = JSON.parse(args);
-        if (!Array.isArray(argumentsValue)) throw new Error();
-        config = { function_name: fn.trim(), arguments: argumentsValue, expected_result: JSON.parse(result) };
-      } catch { setError("Argumenty muszą być tablicą JSON, a oczekiwany wynik poprawną wartością JSON."); return; }
-    } else {
-      if (needsName && !expected.trim()) { setError("Podaj oczekiwaną nazwę."); return; }
-      config = { rule_type: rule, ...(needsName ? { expected_value: expected.trim() } : {}) };
-    }
-    save({ name: name.trim(), test_type: type, config, is_hidden: hidden });
-  }
-  return <form onSubmit={submit} className="test-case-form" aria-label={initial ? "Edycja przypadku testowego" : "Nowy przypadek testowy"}>
-    <h3>{initial ? "Edytuj przypadek testowy" : "Nowy przypadek testowy"}</h3>
-    {error && <p role="alert" className="error-message">{error}</p>}
-    <fieldset disabled={busy}>
-      <label>Nazwa testu<input ref={first} maxLength={200} required value={name} onChange={e => setName(e.target.value)} /></label>
-      <label>Typ testu<select value={type} onChange={e => setType(e.target.value as TestType)}>{Object.entries(types).map(([key, label]) => <option key={key} value={key}>{label}</option>)}</select></label>
-      {type === "INPUT_OUTPUT" && <><label>Dane wejściowe<textarea rows={3} value={input} onChange={e => setInput(e.target.value)} /></label><label>Oczekiwany output<textarea rows={3} required value={output} onChange={e => setOutput(e.target.value)} /></label></>}
-      {type === "FUNCTION" && <><label>Nazwa funkcji<input required value={fn} onChange={e => setFn(e.target.value)} placeholder="pole_prostokata" /></label><label>Argumenty (tablica JSON)<textarea required value={args} onChange={e => setArgs(e.target.value)} placeholder="[2, 3]" /></label><label>Oczekiwany wynik (JSON)<textarea required value={result} onChange={e => setResult(e.target.value)} placeholder="6" /></label></>}
-      {type === "STRUCTURAL" && <><label>Typ reguły<select value={rule} onChange={e => setRule(e.target.value)}>{Object.entries(rules).map(([key, label]) => <option key={key} value={key}>{label}</option>)}</select></label>{needsName && <label>Oczekiwana nazwa<input required value={expected} onChange={e => setExpected(e.target.value)} /></label>}</>}
-      <label>Widoczność<select value={String(hidden)} onChange={e => setHidden(e.target.value === "true")}><option value="false">Publiczny</option><option value="true">Ukryty</option></select></label>
-      <div className="test-form-actions"><button className="admin-button primary" type="submit">{busy ? "Zapisywanie…" : "Zapisz test"}</button><button className="admin-button" type="button" onClick={close}>Anuluj</button></div>
-    </fieldset>
-  </form>;
 }
 export default function TaskTests({ taskId, readOnly, onDraftChange, onEditingChange, onReadinessChange, providedTests, hideActions = false }: { taskId?: string; readOnly: boolean; onDraftChange?: (items: TestInput[]) => void; onEditingChange?: (editing: boolean) => void; onReadinessChange?: (count: number | null) => void; providedTests?: TaskTest[]; hideActions?: boolean }) {
   const { retrySession } = useAuth();

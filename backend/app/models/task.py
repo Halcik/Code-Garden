@@ -74,7 +74,7 @@ class TaskTest(Base):
     __table_args__ = (
         CheckConstraint("position > 0", name="ck_task_tests_position"),
         CheckConstraint("length(trim(name)) > 0", name="ck_task_tests_name"),
-        CheckConstraint("test_type IN ('INPUT_OUTPUT', 'FUNCTION', 'STRUCTURAL')", name="ck_task_tests_type"),
+        CheckConstraint("test_type IN ('INPUT_OUTPUT', 'OUTPUT_CONTAINS', 'OUTPUT_REGEX', 'OUTPUT_NUMBER', 'FUNCTION', 'STRUCTURAL', 'OBJECT')", name="ck_task_tests_type"),
     )
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
     task_id: Mapped[int] = mapped_column(ForeignKey("tasks.id", ondelete="CASCADE"), index=True)
