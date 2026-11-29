@@ -129,9 +129,6 @@ it.each([false, true])("creates INPUT_OUTPUT with empty input, exact output and 
   await open();
   fireEvent.click(addButton());
   change("Nazwa testu", "  Output  ");
-  submit();
-  expect(screen.getByRole("alert").textContent).toContain("output");
-  expect(testRequest).toHaveBeenCalledTimes(1);
   change("Oczekiwany output", " 5\n\n");
   change("Widoczność", String(hidden));
   vi.mocked(testRequest).mockResolvedValueOnce(item(1)).mockResolvedValueOnce([item(1, { name: "Output", is_hidden: hidden })]);

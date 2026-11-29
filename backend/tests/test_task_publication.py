@@ -414,11 +414,20 @@ def test_published_task_can_be_automatically_passed(client, people):
 def test_publication_rejects_invalid_stored_test(client, people, db_engine):
     task_id = new_task(client, people)
     with Session(db_engine) as db:
-        db.get(Task, task_id).tests[0].config = {"input_data": "", "expected_output": ""}
+        db.get(Task, task_id).tests[0].config = {"input_data": "", "expected_output": 5}
         db.commit()
     response = client.post(f"/teacher/tasks/{task_id}/publication")
     assert response.status_code == 422
     assert response.json()["detail"] == "Publication requires valid test configurations"
+
+
+def test_publication_accepts_empty_expected_stdout(client, people, db_engine):
+    task_id = new_task(client, people)
+    with Session(db_engine) as db:
+        db.get(Task, task_id).tests[0].config = {"input_data": "", "expected_output": ""}
+        db.commit()
+    response = client.post(f"/teacher/tasks/{task_id}/publication")
+    assert response.status_code == 200, response.text
 
 
 def test_public_practice_global_claim_privacy_and_continuity(client, people, db_engine):

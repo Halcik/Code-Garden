@@ -16,6 +16,7 @@ import "../styles/teacher-submissions.css";
 import SubmissionReview from "../components/teacher/SubmissionReview";
 import TeacherStudentNote from "../components/teacher/TeacherStudentNote";
 import { REVIEW_LABELS } from "../api/reviews";
+import { structuralSummary } from "../api/taskTests";
 
 const date = (value: string) => new Date(value).toLocaleString("pl-PL", { dateStyle: "short", timeStyle: "short" });
 function Score({ value }: { value: Version }) {
@@ -37,15 +38,22 @@ function TestResult({ test }: { test: TestSnapshot }) {
   let expectation = "Brak zapisanego oczekiwania.";
   if (test.definition.test_type === "STRUCTURAL" && rule) {
     expectation = `${structuralRules[rule] ?? "Kod powinien spełniać zapisaną regułę"}${typeof config.expected_value === "string" && config.expected_value ? `: ${config.expected_value}` : ""}`;
+    if (!(rule in structuralRules) || config.occurrence === "FORBIDDEN" || config.class_name) expectation = structuralSummary(config);
   } else if (test.definition.test_type === "INPUT_OUTPUT" && typeof config.expected_output === "string") {
     expectation = `Oczekiwane wyjście: ${config.expected_output}`;
   } else if (test.definition.test_type === "OUTPUT_CONTAINS" && typeof config.expected_output === "string") {
     expectation = `Wyjście powinno zawierać fragment: ${config.expected_output}`;
-  } else if (test.definition.test_type === "FUNCTION" && "expected_result" in config) {
+  } else if (test.definition.test_type === "OUTPUT_REGEX") {
+    expectation = `Wyrażenie regularne (całe stdout): ${config.expected_output}`;
+  } else if (test.definition.test_type === "OUTPUT_NUMBER") {
+    expectation = `Oczekiwana liczba: ${config.expected_output}`;
+  } else if (test.definition.test_type === "OBJECT") {
+    expectation = `Obiekt ${config.class_name} · ${Array.isArray(config.steps) ? config.steps.length : 0} kroków`;
+  } else if (test.definition.test_type === "FUNCTION") {
     const args = Array.isArray(config.arguments) ? config.arguments.map(display).join(", ") : "";
-    expectation = `${config.function_name ?? "Funkcja"}(${args}) powinno zwrócić: ${display(config.expected_result)}`;
+    expectation = `${config.function_name ?? "Funkcja"}(${args}) ${config.expected_exception ? `powinno zgłosić: ${config.expected_exception}` : "expected_result" in config ? `powinno zwrócić: ${display(config.expected_result)}` : "· sprawdzenie stanu argumentów"}`;
   }
-  const actual = test.definition.test_type === "FUNCTION"
+  const actual = ["FUNCTION", "OBJECT"].includes(test.definition.test_type ?? "")
     ? details?.has_actual_result ? display(details.actual_result) : undefined : details?.actual_output;
   const executionStatus = details?.execution?.status;
   return <article className="submission-test">
@@ -54,11 +62,15 @@ function TestResult({ test }: { test: TestSnapshot }) {
       <span className="submission-test-name"><strong>{test.definition.name ?? `Test ${test.number}`}</strong>
         <small>{test.definition.test_type}</small>
         <span className="submission-rule-description">{expectation}</span>
+        {config.ignore_case === true && <small>Ignorowanie wielkości liter</small>}
+        {config.ignore_whitespace === true && <small>Normalizacja białych znaków</small>}
+        {(config.absolute_tolerance !== undefined || config.relative_tolerance !== undefined) && <small>Tolerancja bezwzględna: {String(config.absolute_tolerance ?? 0)} · względna: {String(config.relative_tolerance ?? 0)}</small>}
         {!passed && actual !== undefined && <span className="submission-rule-description">Otrzymano: {actual || "(puste wyjście)"}</span>}
         {executionStatus === "time_limit_exceeded" && <small>Przekroczono limit czasu.</small>}
         {executionStatus === "execution_error" && <small>Błąd podczas wykonywania kodu.</small>}</span>
       <span className={`submission-chip ${passed ? "passed" : "failed"}`}>{passed ? "PASS" : "FAIL"}</span>
       <span className="submission-chip">{test.definition.is_hidden ? "Ukryty" : "Publiczny"}</span></div>
+    {["FUNCTION", "OBJECT"].includes(test.definition.test_type ?? "") && <details><summary>Konfiguracja i wynik testu</summary><pre>{JSON.stringify(config, null, 2)}</pre>{details?.has_actual_result && <pre>{display(details.actual_result)}</pre>}</details>}
   </article>;
 }
 

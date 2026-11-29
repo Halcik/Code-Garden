@@ -203,8 +203,8 @@ def test_suite_timeout_is_technical():
 def test_structural_parser_uses_task_interpreter_and_never_backend_ast(version, monkeypatch):
     import ast
     source = 'def render():\n    return t"Hello {name}"\n'
-    facts = dict(syntax_valid=version == "3.14", functions=["render"] if version == "3.14" else [],
-                 classes=[], calls=[], variables=[], used_variables=[], uses_for=False, uses_while=False, uses_if=False)
+    facts = analyze_structure("")
+    facts.update(syntax_valid=version == "3.14", functions=["render"] if version == "3.14" else [])
     runner = service({"status": "completed", "stdout": json.dumps(facts)})
     task = SimpleNamespace(python_version=version, time_limit_seconds=15, memory_limit_mb=128)
     # Backend 3.13 cannot parse this syntax. It must never attempt to do so.

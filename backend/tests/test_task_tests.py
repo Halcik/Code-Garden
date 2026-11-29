@@ -45,7 +45,7 @@ def test_config_validation(case):
 
 
 @pytest.mark.parametrize("kind,config", [
-    ("INPUT_OUTPUT", {}), ("INPUT_OUTPUT", {"expected_output": ""}),
+    ("INPUT_OUTPUT", {}),
     ("OUTPUT_CONTAINS", {}), ("OUTPUT_CONTAINS", {"expected_output": ""}),
     ("OUTPUT_CONTAINS", {"expected_output": 5}),
     ("OUTPUT_CONTAINS", {"expected_output": "Julia", "case_sensitive": False}),

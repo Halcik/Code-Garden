@@ -25,7 +25,9 @@ def function():
     assert facts == dict(syntax_valid=True, functions=["function", "method"], classes=["Example"],
                          calls=["math.sqrt", "print"], variables=["self", "value"],
                          used_variables=["math", "print", "value", "values"],
-                         uses_for=True, uses_while=True, uses_if=True)
+                         modules=[], methods=["Example.method"], inheritance=[], call_names=["print", "sqrt"],
+                         uses_for=True, uses_while=True, uses_if=True, uses_else=False, uses_elif=False,
+                         uses_try_except=False, uses_list_comprehension=False, uses_lambda=False, uses_match=False)
 
 
 @pytest.mark.parametrize("source,exists,used", [
