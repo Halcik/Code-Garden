@@ -46,6 +46,8 @@ it.each([
   ["FUNCTION_EXISTS", "oblicz", "Kod powinien zawierać funkcję: oblicz"],
   ["CLASS_EXISTS", "Uczen", "Kod powinien zawierać klasę: Uczen"],
   ["CALLS_FUNCTION", "print", "Kod powinien wywoływać funkcję: print"],
+  ["VARIABLE_EXISTS", "wynik", "Kod powinien definiować zmienną: wynik"],
+  ["VARIABLE_USED", "wynik", "Kod powinien odczytywać zmienną: wynik"],
   ["USES_FOR", null, "Kod powinien zawierać pętlę for"],
   ["USES_WHILE", null, "Kod powinien zawierać pętlę while"],
   ["USES_IF", null, "Kod powinien zawierać instrukcję if"],

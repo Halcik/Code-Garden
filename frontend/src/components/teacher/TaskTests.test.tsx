@@ -142,13 +142,13 @@ it.each([false, true])("creates INPUT_OUTPUT with empty input, exact output and 
   expect(screen.queryByRole("form")).toBeNull();
 });
 
-it.each(["FUNCTION_EXISTS", "CLASS_EXISTS", "CALLS_FUNCTION", "USES_FOR", "USES_WHILE", "USES_IF"])("creates structural rule %s with only applicable fields", async rule => {
+it.each(["FUNCTION_EXISTS", "CLASS_EXISTS", "CALLS_FUNCTION", "VARIABLE_EXISTS", "VARIABLE_USED", "USES_FOR", "USES_WHILE", "USES_IF"])("creates structural rule %s with only applicable fields", async rule => {
   await open();
   fireEvent.click(addButton());
   change("Nazwa testu", "Rule");
   change("Typ testu", "STRUCTURAL");
   change("Typ reguły", rule);
-  const needsName = ["FUNCTION_EXISTS", "CLASS_EXISTS", "CALLS_FUNCTION"].includes(rule);
+  const needsName = ["FUNCTION_EXISTS", "CLASS_EXISTS", "CALLS_FUNCTION", "VARIABLE_EXISTS", "VARIABLE_USED"].includes(rule);
   if (needsName) {
     change("Oczekiwana nazwa", "  "); submit();
     expect(screen.getByRole("alert").textContent).toContain("oczekiwaną nazwę");

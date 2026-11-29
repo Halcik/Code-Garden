@@ -25,6 +25,7 @@ const display = (value: unknown) => typeof value === "string" ? value : JSON.str
 const structuralRules: Record<string, string> = {
   FUNCTION_EXISTS: "Kod powinien zawierać funkcję", CLASS_EXISTS: "Kod powinien zawierać klasę",
   CALLS_FUNCTION: "Kod powinien wywoływać funkcję", USES_FOR: "Kod powinien zawierać pętlę for",
+  VARIABLE_EXISTS: "Kod powinien definiować zmienną", VARIABLE_USED: "Kod powinien odczytywać zmienną",
   USES_WHILE: "Kod powinien zawierać pętlę while", USES_IF: "Kod powinien zawierać instrukcję if",
 };
 function TestResult({ test }: { test: TestSnapshot }) {

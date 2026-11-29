@@ -43,6 +43,8 @@ class StructuralAnalysis(BaseModel):
     functions: list[str]
     classes: list[str]
     calls: list[str]
+    variables: list[str]
+    used_variables: list[str]
     uses_for: bool
     uses_while: bool
     uses_if: bool
@@ -58,7 +60,9 @@ def structural_passes(analysis, config):
         return False
     rule, value = config["rule_type"], config.get("expected_value")
     return {"FUNCTION_EXISTS": value in analysis.functions, "CLASS_EXISTS": value in analysis.classes,
-            "CALLS_FUNCTION": value in analysis.calls, "USES_FOR": analysis.uses_for,
+            "CALLS_FUNCTION": value in analysis.calls,
+            "VARIABLE_EXISTS": value in analysis.variables, "VARIABLE_USED": value in analysis.used_variables,
+            "USES_FOR": analysis.uses_for,
             "USES_WHILE": analysis.uses_while, "USES_IF": analysis.uses_if}[rule]
 
 

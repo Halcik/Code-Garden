@@ -4,14 +4,14 @@ import { DndContext, closestCenter } from "@dnd-kit/core";
 import type { DragEndEvent } from "@dnd-kit/core";
 import { SortableContext, verticalListSortingStrategy } from "@dnd-kit/sortable";
 import { useListSensors, useSortableRow, reorderList } from "./sortableList";
-import { OUTPUT_CONTAINS_DESCRIPTION, testRequest } from "../../api/taskTests";
+import { OUTPUT_CONTAINS_DESCRIPTION, VARIABLE_RULE_DESCRIPTION, testRequest } from "../../api/taskTests";
 import type { TaskTest, TestInput, TestType } from "../../api/taskTests";
 import { TasksApiError } from "../../api/tasks";
 import { useAuth } from "../../auth/AuthProvider";
 import EditorIcon from "./EditorIcon";
 import { useDraftItems } from "./useDraftItems";
 const types: Record<TestType, string> = { INPUT_OUTPUT: "Input / Output", OUTPUT_CONTAINS: "Output zawiera", FUNCTION: "Test funkcji", STRUCTURAL: "Test strukturalny" };
-const rules: Record<string, string> = { FUNCTION_EXISTS: "Istnieje funkcja", CLASS_EXISTS: "Istnieje klasa", CALLS_FUNCTION: "Wywołano funkcję", USES_FOR: "Użyto pętli for", USES_WHILE: "Użyto pętli while", USES_IF: "Użyto instrukcji if" };
+const rules: Record<string, string> = { FUNCTION_EXISTS: "Istnieje funkcja", CLASS_EXISTS: "Istnieje klasa", CALLS_FUNCTION: "Wywołano funkcję", VARIABLE_EXISTS: "Zmienna istnieje", VARIABLE_USED: "Zmienna została użyta", USES_FOR: "Użyto pętli for", USES_WHILE: "Użyto pętli while", USES_IF: "Użyto instrukcji if" };
 function summary(test: TaskTest) {
   const c = test.config;
   if (test.test_type === "INPUT_OUTPUT") return `stdin: ${c.input_data || "(puste)"} → stdout: ${c.expected_output}`;
@@ -41,7 +41,7 @@ function TestForm({ initial, busy, save, close }: { initial: TaskTest | null; bu
   const [rule, setRule] = useState(String(c?.rule_type ?? "FUNCTION_EXISTS"));
   const [expected, setExpected] = useState(String(c?.expected_value ?? ""));
   const [error, setError] = useState("");
-  const needsName = ["FUNCTION_EXISTS", "CLASS_EXISTS", "CALLS_FUNCTION"].includes(rule);
+  const needsName = ["FUNCTION_EXISTS", "CLASS_EXISTS", "CALLS_FUNCTION", "VARIABLE_EXISTS", "VARIABLE_USED"].includes(rule);
   const first = useRef<HTMLInputElement>(null);
   useEffect(() => { first.current?.focus(); }, []);
   function submit(event: FormEvent) {
@@ -72,7 +72,7 @@ function TestForm({ initial, busy, save, close }: { initial: TaskTest | null; bu
       <label>Typ testu<select value={type} onChange={e => setType(e.target.value as TestType)}>{Object.entries(types).map(([key, label]) => <option key={key} value={key}>{label}</option>)}</select></label>
       {(type === "INPUT_OUTPUT" || type === "OUTPUT_CONTAINS") && <><label>Dane wejściowe<textarea rows={3} value={input} onChange={e => setInput(e.target.value)} /></label><label>{type === "OUTPUT_CONTAINS" ? "Oczekiwany fragment tekstu" : "Oczekiwany output"}<textarea rows={3} required value={output} onChange={e => setOutput(e.target.value)} /></label>{type === "OUTPUT_CONTAINS" && <p>{OUTPUT_CONTAINS_DESCRIPTION}</p>}</>}
       {type === "FUNCTION" && <><label>Nazwa funkcji<input required value={fn} onChange={e => setFn(e.target.value)} placeholder="pole_prostokata" /></label><label>Argumenty (tablica JSON)<textarea required value={args} onChange={e => setArgs(e.target.value)} placeholder="[2, 3]" /></label><label>Oczekiwany wynik (JSON)<textarea required value={result} onChange={e => setResult(e.target.value)} placeholder="6" /></label></>}
-      {type === "STRUCTURAL" && <><label>Typ reguły<select value={rule} onChange={e => setRule(e.target.value)}>{Object.entries(rules).map(([key, label]) => <option key={key} value={key}>{label}</option>)}</select></label>{needsName && <label>Oczekiwana nazwa<input required value={expected} onChange={e => setExpected(e.target.value)} /></label>}</>}
+      {type === "STRUCTURAL" && <><label>Typ reguły<select value={rule} onChange={e => setRule(e.target.value)}>{Object.entries(rules).map(([key, label]) => <option key={key} value={key}>{label}</option>)}</select></label>{needsName && <label>Oczekiwana nazwa<input required value={expected} onChange={e => setExpected(e.target.value)} /></label>}{["VARIABLE_EXISTS", "VARIABLE_USED"].includes(rule) && <p>{VARIABLE_RULE_DESCRIPTION}</p>}</>}
       <label>Widoczność<select value={String(hidden)} onChange={e => setHidden(e.target.value === "true")}><option value="false">Publiczny</option><option value="true">Ukryty</option></select></label>
       <div className="test-form-actions"><button className="admin-button primary" type="submit">{busy ? "Zapisywanie…" : "Zapisz test"}</button><button className="admin-button" type="button" onClick={close}>Anuluj</button></div>
     </fieldset>

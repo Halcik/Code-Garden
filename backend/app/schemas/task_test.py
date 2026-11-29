@@ -1,4 +1,5 @@
 from datetime import datetime
+import keyword
 from typing import Literal
 from pydantic import BaseModel, ConfigDict, Field, JsonValue, field_validator, model_validator
 
@@ -25,15 +26,18 @@ class FunctionConfig(BaseModel):
 
 class StructuralConfig(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True)
-    rule_type: Literal["FUNCTION_EXISTS", "CLASS_EXISTS", "CALLS_FUNCTION", "USES_FOR", "USES_WHILE", "USES_IF"]
+    rule_type: Literal["FUNCTION_EXISTS", "CLASS_EXISTS", "CALLS_FUNCTION", "VARIABLE_EXISTS", "VARIABLE_USED", "USES_FOR", "USES_WHILE", "USES_IF"]
     expected_value: str | None = None
 
     @model_validator(mode="after")
     def check_value(self):
-        if self.rule_type in {"FUNCTION_EXISTS", "CLASS_EXISTS", "CALLS_FUNCTION"}:
+        if self.rule_type in {"FUNCTION_EXISTS", "CLASS_EXISTS", "CALLS_FUNCTION", "VARIABLE_EXISTS", "VARIABLE_USED"}:
             if not self.expected_value or not self.expected_value.strip():
                 raise ValueError("Expected name is required")
             self.expected_value = self.expected_value.strip()
+            if self.rule_type in {"VARIABLE_EXISTS", "VARIABLE_USED"}:
+                if not self.expected_value.isidentifier() or keyword.iskeyword(self.expected_value):
+                    raise ValueError("Expected a Python variable name")
         elif self.expected_value is not None:
             raise ValueError("This rule does not accept an expected value")
         return self

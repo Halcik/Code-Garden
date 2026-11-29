@@ -1,5 +1,26 @@
 # Code Garden — backend autoryzacji
 
+## Testy strukturalne zmiennych
+
+Reguły `VARIABLE_EXISTS` („Zmienna istnieje”) i `VARIABLE_USED` („Zmienna została
+użyta”) przyjmują w `expected_value` nazwę zmiennej Pythona. Wielkość liter ma
+znaczenie. Analizator AST działa w interpreterze zadania w Judge0, bez wykonywania
+kodu ucznia. Nowe reguły korzystają z istniejącego typu `STRUCTURAL` i konfiguracji
+JSONB, więc nie wymagają dodatkowej migracji.
+
+Istnienie oznacza związanie nazwy: cel przypisania (także adnotowanego), parametr,
+zmienna pętli lub comprehension, `with ... as`, import, `except ... as` lub
+przechwycenie we wzorcu `match`. Użycie oznacza odczyt nazwy (`ast.Name` z `Load`),
+także w wyrażeniu f-stringa. `x += 1` jest zarówno przypisaniem, jak i odczytem.
+Samo `x = 1`, ponowne przypisanie i `del x` nie są odczytem. Komentarze, zwykłe
+napisy i nazwy atrybutów (`obiekt.x`) nie potwierdzają zmiennej `x`.
+
+Reguły są niezależne i obejmują wszystkie zakresy w kodzie, w tym ciała funkcji
+i niewykonywane gałęzie. To analiza składniowa, bez sprawdzania kolejności,
+przepływu sterowania i zgodności zakresów. Samo `print(x)` potwierdza odczyt `x`,
+ale nie jej istnienie. Definicje funkcji i klas mają osobne dotychczasowe reguły.
+Błąd składni oznacza niezaliczenie testów strukturalnych.
+
 ## Test outputu „zawiera”
 
 Typ `OUTPUT_CONTAINS` (w formularzu: „Output zawiera”) korzysta z konfiguracji

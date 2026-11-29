@@ -23,7 +23,56 @@ def function():
         print("ignored")
 ''')
     assert facts == dict(syntax_valid=True, functions=["function", "method"], classes=["Example"],
-                         calls=["math.sqrt", "print"], uses_for=True, uses_while=True, uses_if=True)
+                         calls=["math.sqrt", "print"], variables=["self", "value"],
+                         used_variables=["math", "print", "value", "values"],
+                         uses_for=True, uses_while=True, uses_if=True)
+
+
+@pytest.mark.parametrize("source,exists,used", [
+    ("x = 1", True, False),
+    ("x = 1\nprint(x)", True, True),
+    ("print(x)", False, True),
+    ("x = 1\nx = 2", True, False),
+    ("x: int", True, False),
+    ("x, y = 1, 2", True, False),
+    ("x = y = 1", True, False),
+    ("x, *rest = [1, 2]", True, False),
+    ("if (x := 1): pass", True, False),
+    ("x = 0\nx += 1", True, True),
+    ("for x in []: pass", True, False),
+    ("[x for x in []]", True, True),
+    ("with open('file') as x: pass", True, False),
+    ("def f(x, /, *args, **kwargs): return x", True, True),
+    ("f = lambda x: 1", True, False),
+    ("import math as x", True, False),
+    ("from math import pi as x\nprint(x)", True, True),
+    ("try: pass\nexcept Exception as x: pass", True, False),
+    ("match data:\n    case {'x': x}: print(x)", True, True),
+    ("match data:\n    case [*x]: pass", True, False),
+    ("match data:\n    case {**x}: pass", True, False),
+    ("x = 1\ndel x", True, False),
+    ("del x", False, False),
+    ("# x = 1; print(x)\ntext = 'x'", False, False),
+    ("obj.x = 1\nprint(obj.x)", False, False),
+    ("xx = 1\nprint(xx)", False, False),
+    ("X = 1\nprint(X)", False, False),
+    ("def x(): pass", False, False),
+    ("class x: pass", False, False),
+    ("global x", False, False),
+    ("x = 1\ns = f'{x}'", True, True),
+    ("if False:\n    x = 1\n    print(x)", True, True),
+])
+def test_variable_bindings_and_reads(source, exists, used):
+    facts = analyze_structure(source)
+    assert facts["syntax_valid"]
+    assert ("x" in facts["variables"]) == exists
+    assert ("x" in facts["used_variables"]) == used
+
+
+def test_invalid_syntax_has_no_variable_facts():
+    facts = analyze_structure("x = 1\nprint(x)\ndef broken(:")
+    assert not facts["syntax_valid"]
+    assert facts["variables"] == facts["used_variables"] == []
 
 
 def test_comments_strings_and_invalid_syntax():

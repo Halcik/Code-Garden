@@ -12,6 +12,8 @@ CASES = [
     {"test_type": "OUTPUT_CONTAINS", "config": {"input_data": "Julia", "expected_output": " Julia\n"}},
     {"test_type": "FUNCTION", "config": {"function_name": "area", "arguments": [2, 3], "expected_result": 6}},
     {"test_type": "STRUCTURAL", "config": {"rule_type": "USES_FOR"}},
+    {"test_type": "STRUCTURAL", "config": {"rule_type": "VARIABLE_EXISTS", "expected_value": "wynik"}},
+    {"test_type": "STRUCTURAL", "config": {"rule_type": "VARIABLE_USED", "expected_value": "wynik"}},
 ]
 
 
@@ -20,6 +22,20 @@ def test_calls_function_config(name):
     test = TaskTestWrite(name="Function call", test_type="STRUCTURAL",
                          config={"rule_type": "CALLS_FUNCTION", "expected_value": name})
     assert test.config == {"rule_type": "CALLS_FUNCTION", "expected_value": name}
+
+
+@pytest.mark.parametrize("rule", ["VARIABLE_EXISTS", "VARIABLE_USED"])
+@pytest.mark.parametrize("name", [None, "", " ", "1x", "x.y", "x y", "for", "True"])
+def test_invalid_variable_name(rule, name):
+    with pytest.raises(ValidationError):
+        TaskTestWrite(name="Variable", test_type="STRUCTURAL", config={"rule_type": rule, "expected_value": name})
+
+
+@pytest.mark.parametrize("rule", ["VARIABLE_EXISTS", "VARIABLE_USED"])
+@pytest.mark.parametrize("name", ["wynik", "liczba_1", "_x", "wartość"])
+def test_variable_name_is_preserved_and_trimmed(rule, name):
+    test = TaskTestWrite(name="Variable", test_type="STRUCTURAL", config={"rule_type": rule, "expected_value": f" {name} "})
+    assert test.config["expected_value"] == name
 
 
 @pytest.mark.parametrize("case", CASES)

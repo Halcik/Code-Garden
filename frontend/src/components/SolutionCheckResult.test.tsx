@@ -5,6 +5,20 @@ import SolutionCheckResult, { SolutionCheckSummary } from "./SolutionCheckResult
 
 afterEach(cleanup);
 
+it.each(["VARIABLE_EXISTS", "VARIABLE_USED"])("shows the expected variable and semantics for %s", rule => {
+  const result: CheckResult = { passed: 0, total: 2, all_passed: false, results: [
+    { number: 1, position: 1, test_type: "STRUCTURAL", is_public: true, status: "failed",
+      details: { name: "Zmienna", config: { rule_type: rule, expected_value: "wynik" } } },
+    { number: 2, position: 2, test_type: "STRUCTURAL", is_public: false, status: "failed" },
+  ] };
+  const { container } = render(<SolutionCheckResult result={result} />);
+  expect(screen.getByText(rule === "VARIABLE_EXISTS" ? "Zmienna istnieje: wynik" : "Zmienna została użyta: wynik")).toBeTruthy();
+  expect(screen.getByText("Oczekiwana zmienna:")).toBeTruthy();
+  expect(screen.getByText("wynik", { selector: "pre" })).toBeTruthy();
+  expect(screen.getByText(/Samo przypisanie nie jest użyciem/)).toBeTruthy();
+  expect(container.querySelectorAll("details")).toHaveLength(1);
+});
+
 it.each([true, false])("shows a contains result using the standard test view (passed=%s)", passed => {
   const result: CheckResult = {
     passed: Number(passed), total: 2, all_passed: false, results: [

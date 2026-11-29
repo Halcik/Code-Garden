@@ -1,5 +1,5 @@
 import type { CheckResult, SolutionTestResult } from "../api/studentTasks";
-import { OUTPUT_CONTAINS_DESCRIPTION } from "../api/taskTests";
+import { OUTPUT_CONTAINS_DESCRIPTION, VARIABLE_RULE_DESCRIPTION } from "../api/taskTests";
 import ExecutionResult from "./ExecutionResult";
 import checkIcon from "../assets/student/test-check.svg";
 import failIcon from "../assets/student/test-fail.svg";
@@ -18,7 +18,12 @@ function preview(test: SolutionTestResult): string {
   if (!details) return "";
   if (details.execution?.status === "time_limit_exceeded") return "Przekroczono czas wykonania";
   if (details.execution?.status === "execution_error") return "Błąd wykonania programu";
-  if (test.test_type === "STRUCTURAL") return details.message ?? "Analiza struktury kodu";
+  if (test.test_type === "STRUCTURAL") {
+    if (details.message) return details.message;
+    if (details.config.rule_type === "VARIABLE_EXISTS") return `Zmienna istnieje: ${text(details.config.expected_value)}`;
+    if (details.config.rule_type === "VARIABLE_USED") return `Zmienna została użyta: ${text(details.config.expected_value)}`;
+    return "Analiza struktury kodu";
+  }
   const input = test.test_type === "FUNCTION" ? `${text(details.config.function_name)}(${(Array.isArray(details.config.arguments) ? details.config.arguments : []).map(text).join(", ")})` : text(details.config.input_data);
   const expected = test.test_type === "FUNCTION" ? details.config.expected_result : details.config.expected_output;
   const actual = test.test_type === "FUNCTION" ? details.actual_result ?? null : details.actual_output ?? "";
@@ -51,6 +56,10 @@ export default function SolutionCheckResult({ result }: { result: CheckResult })
       {test.is_public && test.details ? <details>
         <summary className="solution-test-row" aria-label={`Szczegóły testu ${test.number}`}><TestHeading test={test} /></summary>
         <div className="solution-test-details">
+        {test.test_type === "STRUCTURAL" && ["VARIABLE_EXISTS", "VARIABLE_USED"].includes(String(test.details.config.rule_type)) && <>
+          <Value label="Oczekiwana zmienna:" value={test.details.config.expected_value} />
+          <p>{VARIABLE_RULE_DESCRIPTION}</p>
+        </>}
         {(test.test_type === "INPUT_OUTPUT" || test.test_type === "OUTPUT_CONTAINS") && <>
           <Value label="Wejście:" value={test.details.config.input_data} />
           <Value label={test.test_type === "OUTPUT_CONTAINS" ? "Oczekiwany fragment tekstu:" : "Oczekiwany wynik:"} value={test.details.config.expected_output} />
