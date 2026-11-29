@@ -191,6 +191,7 @@ def test_assigned_task_is_paused_through_review_and_corrections(client, people, 
     task_id = new_task(client, people)
     base = f"/teacher/tasks/{task_id}"
     path = f"/student/tasks/{task_id}"
+    assert client.patch(base, json={"description": "Original preview"}).status_code == 200
     hint = client.post(base + "/hints", json={"title": "Hint", "content": "Original hint"}).json()
     if group_assignment:
         assert client.post(base + "/group-assignments", json={"group_id": people["author_group"]}).status_code == 200
@@ -198,6 +199,8 @@ def test_assigned_task_is_paused_through_review_and_corrections(client, people, 
         assert client.post(base + "/assignments", json={"student_id": people["student"]}).status_code == 201
     login(client, people, "student")
     original = client.put(path + "/draft", json={"source_code": "print(2)"}).json()
+    assigned = client.get("/student/tasks?view=assigned&limit=100").json()["items"]
+    assert next(t for t in assigned if t["id"] == task_id)["description"] == "Original preview"
     assert client.post(path + "/hints/1/reveal").status_code == 200
     assert client.post(path + "/check", json={"source_code": "print(2)", "revision": original["revision"]}).status_code == 200
     assert client.get(path + "/draft").json()["check_is_current"] is True
@@ -219,7 +222,9 @@ def test_assigned_task_is_paused_through_review_and_corrections(client, people, 
             assert response.json()["detail"]["code"] == "task_under_revision"
             assert response.headers["cache-control"] == "no-store"
         assigned = client.get("/student/tasks?view=assigned&limit=100").json()["items"]
-        assert next(t for t in assigned if t["id"] == task_id)["is_available"] is False
+        paused = next(t for t in assigned if t["id"] == task_id)
+        assert paused["is_available"] is False
+        assert paused["description"] == ""
         assert task_id not in [t["id"] for t in client.get("/student/tasks?view=catalog&limit=100").json()["items"]]
         publication_runner.run_code.assert_not_called()
 
@@ -234,7 +239,7 @@ def test_assigned_task_is_paused_through_review_and_corrections(client, people, 
     assert decide(client, task_id, stage, "CHANGES_REQUESTED").status_code == 200
     assert_paused()
     login(client, people, "author")
-    assert client.patch(base, json={"instructions": "Print two"}).status_code == 200
+    assert client.patch(base, json={"instructions": "Print two", "description": "Edited preview"}).status_code == 200
     test = client.get(base + "/tests").json()[0]
     assert client.patch(base + f"/tests/{test['id']}", json={"config": {"input_data": "", "expected_output": "2"}}).status_code == 200
     assert client.patch(base + f"/hints/{hint['id']}", json={"content": "Updated hint"}).status_code == 200
@@ -249,6 +254,9 @@ def test_assigned_task_is_paused_through_review_and_corrections(client, people, 
     assert decide(client, task_id, "admin", round=2).status_code == 200
     login(client, people, "student")
     assert client.get(path).json()["instructions"] == "Print two"
+    for view in ("assigned", "catalog"):
+        tasks = client.get(f"/student/tasks?view={view}&limit=100").json()["items"]
+        assert next(t for t in tasks if t["id"] == task_id)["description"] == "Edited preview"
     assert client.get(path + "/hints/1").json()["content"] == "Updated hint"
     draft = client.get(path + "/draft").json()
     assert (draft["source_code"], draft["revision"]) == (original["source_code"], original["revision"])

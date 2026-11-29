@@ -86,6 +86,9 @@ def task_page(db, filters, *, sort_by, sort_order, limit, offset, student_id=Non
         items = [dict(**StudentTaskResponse.model_validate(task).model_dump(), progress_status=status,
                       is_available=task.status in STUDENT_AVAILABLE_STATUSES)
                  for task, status, *_ in rows]
+        for item in items:
+            if not item["is_available"]:
+                item["description"] = ""
         if assignment_deadlines:
             for item, row in zip(items, rows):
                 item.update(deadline=row[2], is_overdue=row[3])

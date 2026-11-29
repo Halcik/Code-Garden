@@ -20,7 +20,8 @@ export default function StudentTaskCard({ task }: { task: StudentTask }) {
         {task.progress_status === "COMPLETED" ? REVIEW_LABELS[task.review_status ?? "PENDING"] : progressLabels[task.progress_status ?? "NOT_STARTED"]}
       </span>
     </div>
-    <h2><Link to={`/student/tasks/${task.id}`}>{task.title}</Link></h2><p className="student-description">{task.description}</p>
+    <h2><Link to={`/student/tasks/${task.id}`}>{task.title}</Link></h2>
+    {task.is_available !== false && <p className="student-description">{task.description}</p>}
     <TaskBadges task={task} />
     {task.is_available === false && <p role="status">{taskUnderRevisionMessage}</p>}
     {task.deadline && <p className="student-task-deadline">Termin: <time dateTime={task.deadline}>{new Date(task.deadline).toLocaleString("pl-PL", { dateStyle: "short", timeStyle: "short" })}</time>{task.is_overdue && <strong> · po terminie</strong>}</p>}

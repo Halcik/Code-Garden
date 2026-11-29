@@ -19,16 +19,17 @@ beforeEach(() => {
 });
 afterEach(cleanup);
 
-it("keeps a paused assignment visible with an explanation", async () => {
+it.each([false, true])("shows descriptions only for available assignments (available: %s)", async available => {
   vi.mocked(apiFetch).mockImplementation(async path => {
     const assigned = path.includes("view=assigned");
-    const items = assigned ? [{ ...task, is_available: false }] : [];
+    const items = assigned ? [{ ...task, is_available: available }] : [];
     return Response.json({ items, total: items.length, limit: 24, offset: 0 });
   });
   mount();
   const section = within(screen.getByRole("region", { name: "Przypisane zadania" }));
-  expect(await section.findByText(taskUnderRevisionMessage)).toBeTruthy();
-  expect(section.getByRole("link", { name: task.title })).toBeTruthy();
+  expect(await section.findByRole("link", { name: task.title })).toBeTruthy();
+  expect(section.queryByText(taskUnderRevisionMessage) !== null).toBe(!available);
+  expect(section.queryByText(task.description) !== null).toBe(available);
 });
 
 it.each([0, 3])("shows the overdue tab count only when positive: %s", async count => {
