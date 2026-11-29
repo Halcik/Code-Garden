@@ -6,13 +6,11 @@ from sqlalchemy.orm import Session
 from app.api.dependencies import check_origin, require_role
 from app.db.session import get_db
 from app.models.review import SubmissionReview, TeacherStudentNote
-from app.models.solution import Submission
-from app.models.task import Task
+from app.models.solution import SolutionDraft
 from app.models.user import User, UserRole
 from app.schemas.review import ReviewWrite, ReviewResponse, NoteWrite, NoteResponse
-from app.services.reviews import public_review
+from app.services.reviews import public_review, can_view_student_notes
 from app.services.submission_access import accessible_submission, claim_submission
-from app.models.solution import SolutionDraft
 
 router = APIRouter(prefix="/teacher", tags=["teacher review"])
 teacher = require_role(UserRole.TEACHER)
@@ -42,10 +40,7 @@ def save_review(submission_id: int, payload: ReviewWrite, response: Response,
 
 def accessible_student(db, teacher_id, student_id):
     # Private notes are available only after this teacher owns a review context.
-    found = db.scalar(select(Submission.id).join(Task, Task.id == Submission.task_id).join(
-        User, User.id == Submission.student_id).where(Submission.reviewer_teacher_id == teacher_id,
-        Submission.student_id == student_id, User.role == UserRole.STUDENT).limit(1))
-    if found is None:
+    if not can_view_student_notes(db, teacher_id, student_id):
         raise HTTPException(404, "Student not found")
 
 

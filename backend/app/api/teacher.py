@@ -1,7 +1,8 @@
 from typing import Literal
+from datetime import datetime, timezone
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Response
-from sqlalchemy import select
+from sqlalchemy import select, update
 from sqlalchemy.orm import Session
 from pydantic import ValidationError
 
@@ -10,11 +11,12 @@ from app.db.session import get_db
 from app.models.task import Task, TaskDifficulty, TaskStatus, TaskTest, TaskHint
 from app.models.user import User, UserRole
 from app.models.task_assignment import TaskAssignment
+from app.models.solution import SolutionDraft
 from app.schemas.task import TaskArchiveRequest, TaskCreate, TaskList, TaskResponse, TaskUpdate
 from app.schemas.task_test import TaskTestWrite, TaskTestPatch, TaskTestResponse, TaskTestReorder
 
 from app.schemas.task_hint import TaskHintWrite, TaskHintPatch, TaskHintResponse, TaskHintReorder
-from app.services.task_catalog import task_filters, task_page, teacher_visible_task_filter, teacher_task_tab_counts
+from app.services.task_catalog import task_filters, task_page, teacher_visible_task_filter, teacher_task_tab_counts, teacher_assignment_filter
 
 router = APIRouter(prefix="/teacher", tags=["teacher tasks"])
 
@@ -57,9 +59,7 @@ def list_tasks(
     if own_only:
         filters.append(Task.author_id == author.id)
     if assigned is not None:
-        has_assignment = select(TaskAssignment.id).where(
-            TaskAssignment.task_id == Task.id,
-            TaskAssignment.assigned_by_teacher_id == author.id).exists()
+        has_assignment = teacher_assignment_filter(author.id)
         filters.append(has_assignment if assigned else ~has_assignment)
     if archived is not None:
         filters.append(Task.is_archived == archived)
@@ -74,6 +74,18 @@ def list_tasks(
         filters.extend([Task.is_archived.is_(False), Task.status.in_([
             TaskStatus.PENDING_TEACHER_REVIEW, TaskStatus.PENDING_ADMIN_REVIEW])])
     page = task_page(db, filters, sort_by=sort_by, sort_order=sort_order, limit=limit, offset=offset)
+    assigned_ids = set(db.scalars(select(TaskAssignment.task_id).where(
+        TaskAssignment.task_id.in_([task.id for task in page["items"]]),
+        TaskAssignment.assigned_by_teacher_id == author.id))) if page["items"] else set()
+    items = []
+    for task in page["items"]:
+        item = TaskResponse.model_validate(task).model_dump()
+        if task.author_id != author.id and (task.is_archived or task.status != TaskStatus.PUBLISHED):
+            # Assignment management grants metadata access, not unpublished content.
+            item.update(description="", theory=None, instructions=None, starter_code=None,
+                        publication_round=0, publication_submitted_at=None)
+        items.append(dict(**item, has_assignments=task.id in assigned_ids))
+    page["items"] = items
     page["tab_counts"] = teacher_task_tab_counts(db, author.id,
         task_filters(search=q, topic=topic, difficulty=difficulty))
     return page
@@ -136,6 +148,7 @@ def update_task(
         raise HTTPException(status_code=422, detail="Ready tasks require instructions")
     for name, value in payload.model_dump(exclude_unset=True).items():
         setattr(task, name, value)
+    invalidate_task_checks(db, task)
     db.commit()
     db.refresh(task)
     return task
@@ -183,7 +196,16 @@ def task_child_parent(db, task_id, author_id, response, write=False):
         ensure_editable(task)
     if write and task.is_archived:
         raise HTTPException(409, "Archived tasks are read-only. Restore the task first.")
+    if write:
+        invalidate_task_checks(db, task)
     return task
+
+
+def invalidate_task_checks(db, task):
+    # Child edits must also change the task token checked after remote execution.
+    # Student code and historical submissions remain intact; old checks are stale.
+    task.updated_at = datetime.now(timezone.utc)
+    db.execute(update(SolutionDraft).where(SolutionDraft.task_id == task.id).values(checked_hash=None))
 
 
 def ensure_editable(task):

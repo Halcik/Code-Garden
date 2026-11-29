@@ -120,6 +120,33 @@ def test_polling_has_deadline():
             smoke.submission(client, 90, "print(1)", deadline_seconds=-1)
 
 
+@pytest.mark.parametrize("failure", [None, "cpu", "memory", "network", "filesystem", "api"])
+def test_security_checks_fail_closed(monkeypatch, failure):
+    calls = []
+    def execute(client, language_id, code, **limits):
+        if "cpu_time_limit" in limits:
+            check, result = "cpu", {"status": {"id": 5}}
+        elif "memory_limit" in limits:
+            check, result = "memory", {"status": {"id": 11}, "stdout": "allocating", "stderr": "MemoryError"}
+        elif code == smoke.FILESYSTEM_PROBE:
+            check, result = "filesystem", {"status": {"id": 3}, "stdout": "isolated"}
+        else:
+            check, result = "network", {"status": {"id": 3}, "stdout": "isolated"}
+        calls.append(check)
+        if failure == check:
+            return {"status": {"id": 13}, "stdout": "infrastructure failure"}
+        return result
+    monkeypatch.setattr(smoke, "submission", execute)
+    with httpx.Client(base_url="http://judge0", transport=httpx.MockTransport(
+            lambda request: httpx.Response(200 if failure == "api" else 400, json={"error": "wait not allowed"}))) as client:
+        if failure:
+            with pytest.raises(RuntimeError):
+                smoke.check_limits(client, {"3.13": 90})
+        else:
+            smoke.check_limits(client, {"3.13": 90})
+            assert calls == ["cpu", "memory", "network", "filesystem"]
+
+
 @pytest.mark.parametrize("exists", [False, True])
 def test_initialization_preserves_config_or_creates_distinct_passwords_with_lf(tmp_path, monkeypatch, exists):
     init_spec = importlib.util.spec_from_file_location("judge0_init", ROOT / "init_env.py")

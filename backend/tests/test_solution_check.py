@@ -225,11 +225,15 @@ def prepare_endpoint(endpoint):
     from contextlib import ExitStack
     from app.services import solutions
     user.id = 1
-    draft = SimpleNamespace(id=1, check_count=0)
+    draft = SimpleNamespace(id=1, check_count=0, revision=0, source_code="")
     db.commit = lambda: None
+    db.rollback = lambda: None
+    def save_code(db, draft, source):
+        draft.source_code = source
+        return draft
     stack = ExitStack()
     stack.enter_context(patch.object(solutions, "draft_for", return_value=draft))
-    stack.enter_context(patch.object(solutions, "save_code", return_value=draft))
+    stack.enter_context(patch.object(solutions, "save_code", side_effect=save_code))
     stack.enter_context(patch.object(solutions, "locked_draft", return_value=draft))
     stack.enter_context(patch.object(solutions, "store_check"))
     # test client lives until fixture teardown

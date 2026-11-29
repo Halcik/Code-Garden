@@ -9,7 +9,7 @@ import type { ReviewStatus } from "../api/reviews";
 vi.mock("../api/client", () => ({ apiFetch: vi.fn() }));
 const auth = vi.hoisted(() => ({ retrySession: vi.fn() }));
 vi.mock("../auth/AuthProvider", () => ({ useAuth: () => auth }));
-vi.mock("../components/PythonCodeEditor", () => ({ default: (p: { value: string; onChange: (v: string) => void }) => <textarea aria-label="Editor" value={p.value} onChange={e => p.onChange(e.target.value)} /> }));
+vi.mock("../components/PythonCodeEditor", () => ({ default: (p: { value: string; onChange: (v: string) => void; readOnly: boolean }) => <textarea aria-label="Editor" readOnly={p.readOnly} value={p.value} onChange={e => p.onChange(e.target.value)} /> }));
 
 const check = { passed: 1, total: 2, all_passed: false, results: [
   { number: 1, position: 1, test_type: "INPUT_OUTPUT", is_public: false, status: "passed" },
@@ -181,6 +181,7 @@ it.each([false, true])("confirms retesting, blocks double submit and preserves w
   fireEvent.click(confirm); fireEvent.click(confirm);
   await waitFor(() => expect(submissions()).toHaveLength(1));
   expect((screen.getByRole("button", { name: "Wysyłanie…" }) as HTMLButtonElement).disabled).toBe(true);
+  expect(editor.readOnly).toBe(false);
   const value = await (await server("/student/tasks/7/submissions")).json();
   if (allPassed) {
     value.submission.passed_tests = 2; value.submission.failed_tests = 0; value.submission.all_passed = true;
@@ -210,4 +211,34 @@ it.each([502, 503, 504])("reports infrastructure HTTP %s without showing a succe
   expect(screen.queryByText(/Ostatnio wysłano/)).toBeNull();
   expect(editor.value).toBe("saved draft");
   expect((screen.getByRole("button", { name: "Wyślij rozwiązanie" }) as HTMLButtonElement).disabled).toBe(false);
+});
+
+it("keeps editing and saving available during submission and retries current code after a conflict", async () => {
+  const editor = await mount();
+  fireEvent.change(editor, { target: { value: "code A" } });
+  const pending = deferred();
+  vi.mocked(apiFetch).mockImplementation((p, o) => p.endsWith("/submissions") ? pending.promise : server(p, o));
+  fireEvent.click(screen.getByRole("button", { name: "Wyślij rozwiązanie" }));
+  fireEvent.click(screen.getByRole("button", { name: "Potwierdź wysłanie" }));
+  await waitFor(() => expect(submissions()).toHaveLength(1));
+  const sending = screen.getByRole("button", { name: "Wysyłanie…" }) as HTMLButtonElement;
+  expect(sending.disabled).toBe(true);
+  expect(editor.readOnly).toBe(false);
+  fireEvent.click(sending);
+  expect(submissions()).toHaveLength(1);
+  fireEvent.change(editor, { target: { value: "code B" } });
+  fireEvent.click(screen.getByRole("button", { name: "Zapisz wersję roboczą" }));
+  await waitFor(() => expect(draft.source_code).toBe("code B"));
+  const revisionB = draft.revision;
+  await act(async () => pending.resolve(Response.json({ detail: "Draft changed" }, { status: 409 })));
+  expect((await screen.findByRole("alert")).textContent).toContain("Wyślij ponownie aktualny kod");
+  expect(editor.value).toBe("code B");
+  expect(screen.queryByText(/Ostatnio wysłano/)).toBeNull();
+  vi.mocked(apiFetch).mockImplementation(server);
+  fireEvent.click(screen.getByRole("button", { name: "Wyślij rozwiązanie" }));
+  fireEvent.click(screen.getByRole("button", { name: "Potwierdź wysłanie" }));
+  await screen.findByText(/Rozwiązanie zostało wysłane jako wersja 1/);
+  expect(submissions()).toHaveLength(2);
+  expect(JSON.parse(String(submissions()[1][1]?.body))).toEqual({ revision: revisionB });
+  expect(editor.value).toBe("code B");
 });

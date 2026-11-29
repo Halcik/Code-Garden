@@ -36,6 +36,7 @@ export default function StudentTasksPage() {
   const [search, setSearch] = useState("");
   const [topic, setTopic] = useState("");
   const [data, setData] = useState<StudentTaskList | null>(null);
+  const [overdueCount, setOverdueCount] = useState<number | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [attempt, setAttempt] = useState(0);
@@ -68,7 +69,7 @@ export default function StudentTasksPage() {
         const count = data?.progress_counts?.[status as keyof typeof progressLabels];
         return <button key={status} type="button" aria-pressed={filters.progress_status === status} onClick={() => { setFilters(previous => ({ ...previous, progress_status: status, overdue: "", offset: 0 })); }}>{label}{(loading || (count != null && count > 0)) && <> <span className="student-view-count">{loading ? "…" : count}</span></>}</button>;
       })}
-      <button type="button" aria-pressed={filters.overdue === "true"} onClick={() => setFilters(previous => ({ ...previous, overdue: "true", progress_status: "", offset: 0 }))}>Po terminie{(loading || (data?.overdue_count ?? 0) > 0) && <> <span className="student-view-count">{loading ? "…" : data?.overdue_count}</span></>}</button>
+      <button type="button" aria-pressed={filters.overdue === "true"} onClick={() => setFilters(previous => ({ ...previous, overdue: "true", progress_status: "", offset: 0 }))}>Po terminie{(overdueCount === null || overdueCount > 0) && <> <span className="student-view-count">{overdueCount === null ? "…" : overdueCount}</span></>}</button>
     </div>
     <div className="admin-card student-filters" role="search" aria-label="Filtry moich zadań">
       <label className="student-search">Wyszukaj<input maxLength={200} placeholder="Szukaj po tytule" value={search} onChange={event => setSearch(event.target.value)} /></label>
@@ -77,7 +78,7 @@ export default function StudentTasksPage() {
       <label>Typ<select value={filters.task_type} onChange={event => change("task_type", event.target.value)}><option value="">Wszystkie</option>{Object.entries(TASK_TYPES).map(([key, label]) => <option key={key} value={key}>{label}</option>)}</select></label>
       <button className="admin-button" onClick={reset}>Wyczyść filtry</button>
     </div>
-    <StudentAssignedTasks key={JSON.stringify({ ...filters, offset: 0 })} filters={filters} />
+    <StudentAssignedTasks key={JSON.stringify({ ...filters, offset: 0 })} filters={filters} onOverdueCountChange={setOverdueCount} />
     <div className="student-section-heading"><div><h2>Odkrywaj dalej</h2></div><label>Sortuj według <select value={`${filters.sort_by}:${filters.sort_order}`} onChange={event => { const [sort_by, sort_order] = event.target.value.split(":"); setFilters(previous => ({ ...previous, sort_by, sort_order, offset: 0 })); }}><option value="created_at:desc">Najnowsze</option><option value="created_at:asc">Najstarsze</option><option value="title:asc">Tytuł A–Z</option><option value="title:desc">Tytuł Z–A</option></select></label></div>
     <section aria-label="Katalog zadań" aria-busy={loading}>
       {loading ? <div className="admin-card admin-state" role="status">Ładowanie zadań…</div>

@@ -4,7 +4,7 @@ from uuid import uuid4
 
 import pytest
 from fastapi import HTTPException
-from sqlalchemy import func, select
+from sqlalchemy import create_engine, func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -73,6 +73,27 @@ def test_search_requires_query_and_returns_only_student_id_login(client, users, 
     assert client.get(path, params={"q": "inactive"}).json() == []
 
 
+def test_shared_limiter_routes_work_with_one_pooled_connection(client, users, group, db_engine):
+    from app.db.session import get_db
+    from app.main import app
+    generated = code(client, users, group)
+    single = create_engine(db_engine.url, pool_size=1, max_overflow=0, pool_timeout=.2)
+    previous = app.dependency_overrides[get_db]
+    def database():
+        with Session(single) as db:
+            yield db
+    app.dependency_overrides[get_db] = database
+    try:
+        auth(client, users, "teacher")
+        assert client.get(f'/teacher/groups/{group["id"]}/students/search?q=student').status_code == 200
+        auth(client, users, "student_a")
+        response = client.post("/student/groups/join", json={"code": generated["code"]})
+        assert response.status_code == 200, response.text
+    finally:
+        app.dependency_overrides[get_db] = previous
+        single.dispose()
+
+
 def test_invite_does_not_add_member_until_accepted_and_counts_pending(client, users, group):
     item = invite(client, users, group)
     path = f'/teacher/groups/{group["id"]}'
@@ -126,6 +147,33 @@ def test_owner_isolation_for_all_group_operations(client, users, group):
         ("POST", "/invitations", {"login": "student_b"}), ("DELETE", f'/invitations/{item["id"]}', None),
         ("GET", "/invitation-code", None), ("POST", "/invitation-code", {"value": 1, "unit": "hours"})]:
         assert client.request(method, path + suffix, json=data).status_code == 404
+
+
+def test_invitation_teacher_is_read_from_current_group_owner(client, users, group, db_engine):
+    item = invite(client, users, group)
+    assert item["teacher_login"] == "teacher"
+    with Session(db_engine) as db:
+        db.get(StudentGroup, group["id"]).teacher_id = users["other_teacher"]
+        db.commit()
+    auth(client, users, "student_a")
+    invitations = client.get("/student/group-invitations").json()
+    updated = next(row for row in invitations if row["id"] == item["id"])
+    assert updated == {**item, "teacher_login": "other_teacher"}
+    auth(client, users, "other_teacher")
+    assert client.get(f'/teacher/groups/{group["id"]}/invitations').json() == [updated]
+    auth(client, users, "teacher")
+    assert client.post(f'/teacher/groups/{group["id"]}/invitations', json={"login": "student_b"}).status_code == 404
+
+
+def test_non_owner_cannot_create_invitation_in_api_or_service(client, users, group, db_engine):
+    auth(client, users, "other_teacher")
+    response = client.post(f'/teacher/groups/{group["id"]}/invitations', json={"login": "student_a"})
+    assert response.status_code == 404
+    with Session(db_engine) as db:
+        with pytest.raises(HTTPException) as error:
+            groups.invite_student(db, group["id"], users["other_teacher"], "student_a")
+        assert error.value.status_code == 404
+        assert db.scalar(select(func.count()).select_from(GroupInvitation).where(GroupInvitation.group_id == group["id"])) == 0
 
 
 @pytest.mark.parametrize("value,unit,hours", [(1, "hours", 1), (12, "hours", 12), (1, "days", 24), (30, "days", 720), (720, "hours", 720)])
@@ -207,7 +255,7 @@ def test_database_pending_uniqueness_and_group_cascade(client, users, group, db_
     item = invite(client, users, group)
     code(client, users, group)
     with Session(db_engine) as db:
-        db.add(GroupInvitation(group_id=group["id"], student_id=users["student_a"], invited_by_teacher_id=users["teacher"]))
+        db.add(GroupInvitation(group_id=group["id"], student_id=users["student_a"]))
         with pytest.raises(IntegrityError): db.commit()
         db.rollback()
     assert client.delete(f'/teacher/groups/{group["id"]}').status_code == 204

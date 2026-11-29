@@ -33,9 +33,13 @@ class TaskResponse(BaseModel):
     publication_submitted_at: datetime | None = None
 
 
+class TeacherTaskListItem(TaskResponse):
+    has_assignments: bool = False
+
+
 class TaskList(BaseModel):
     tab_counts: dict[str, int] = Field(default_factory=dict)
-    items: list[TaskResponse]
+    items: list[TeacherTaskListItem]
     total: int
     limit: int
     offset: int
@@ -60,6 +64,7 @@ class StudentTaskDetail(StudentTaskResponse):
 
 
 class StudentCatalogTask(StudentTaskResponse):
+    is_available: bool
     deadline: datetime | None = None
     is_overdue: bool = False
     progress_status: Literal["NOT_STARTED", "IN_PROGRESS", "COMPLETED"]

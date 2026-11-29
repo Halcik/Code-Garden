@@ -1,3 +1,5 @@
+from datetime import datetime, timedelta, timezone
+
 import pytest
 from sqlalchemy.orm import Session
 
@@ -54,7 +56,7 @@ def test_catalog_visibility_and_response(client, catalog_users):
     data = response.json()
     assert data["total"] == 2
     assert [item["title"] for item in data["items"]] == ["Alpha_100%", "Beta"]
-    assert set(data["items"][0]) == {"id", "title", "description", "topic", "difficulty", "task_type", "estimated_time_minutes", "progress_status", "review_status", "deadline", "is_overdue"}
+    assert set(data["items"][0]) == {"id", "title", "description", "topic", "difficulty", "task_type", "estimated_time_minutes", "progress_status", "review_status", "deadline", "is_overdue", "is_available"}
     assert all(item["progress_status"] == "NOT_STARTED" for item in data["items"])
 
 
@@ -124,3 +126,53 @@ def test_personal_progress_filters_and_pagination(client, catalog_users, db_engi
 def test_unknown_progress_filter_is_rejected(client, catalog_users):
     authenticate(client, catalog_users, "STUDENT")
     assert client.get("/student/tasks?progress_status=UNKNOWN").status_code == 422
+
+
+@pytest.mark.parametrize("assign_ready", [False, True])
+def test_overdue_count_uses_active_assignments_in_both_views(client, catalog_users, db_engine, assign_ready):
+    from app.models.solution import Submission
+
+    topic = f"Overdue assignment regression {assign_ready}"
+    past = datetime.now(timezone.utc) - timedelta(days=1)
+    future = datetime.now(timezone.utc) + timedelta(days=1)
+    with Session(db_engine) as db:
+        other = User(login=f"overdue_other_{assign_ready}", role=UserRole.STUDENT, password_hash="unused")
+        db.add(other); db.flush()
+        tasks = {}
+        for name, status, archived in [
+            ("ready", TaskStatus.READY, False),
+            ("public_unassigned", TaskStatus.PUBLISHED, False),
+            ("archived", TaskStatus.READY, True),
+            ("draft", TaskStatus.DRAFT, False),
+            ("completed", TaskStatus.READY, False),
+            ("future", TaskStatus.READY, False),
+        ]:
+            task = Task(title=name, topic=topic, author_id=catalog_users["TEACHER"],
+                difficulty=TaskDifficulty.EASY, task_type=TaskType.STANDARD, status=status, is_archived=archived)
+            db.add(task); db.flush(); tasks[name] = task.id
+            if name == "ready" and not assign_ready:
+                continue
+            db.add(TaskAssignment(task_id=task.id,
+                student_id=other.id if name == "public_unassigned" else catalog_users["STUDENT"],
+                assigned_by_teacher_id=catalog_users["TEACHER"], deadline=future if name == "future" else past))
+            if name == "ready":
+                # Several assignment sources must still count the task once.
+                db.add(TaskAssignment(task_id=task.id, student_id=catalog_users["STUDENT"],
+                    assigned_by_teacher_id=catalog_users["TEACHER"], source_group_id=98765, deadline=past))
+            if name == "completed":
+                db.add(Submission(task_id=task.id, student_id=catalog_users["STUDENT"], version=1,
+                    source_code="print(1)", summary={"passed_tests": 0, "failed_tests": 0,
+                        "total_tests": 0, "all_passed": False}))
+        db.commit()
+    authenticate(client, catalog_users, "STUDENT")
+    for view in ("catalog", "assigned"):
+        for extra in ({}, {"offset": 24}, {"progress_status": "COMPLETED"}):
+            response = client.get("/student/tasks", params={"topic": topic, "view": view, **extra})
+            assert response.status_code == 200
+            assert response.json()["overdue_count"] == int(assign_ready)
+    catalog = client.get("/student/tasks", params={"topic": topic, "view": "catalog"}).json()
+    assert {item["id"] for item in catalog["items"]} == {tasks["public_unassigned"]}
+    overdue = client.get("/student/tasks", params={"topic": topic, "view": "assigned", "overdue": True}).json()
+    assert overdue["total"] == overdue["overdue_count"] == int(assign_ready)
+    assert {item["id"] for item in overdue["items"]} == ({tasks["ready"]} if assign_ready else set())
+    assert client.get("/student/tasks", params={"topic": topic, "search": "public_unassigned"}).json()["overdue_count"] == 0

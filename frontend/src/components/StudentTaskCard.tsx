@@ -1,6 +1,7 @@
 import { Link } from "react-router-dom";
 import type { StudentTask } from "../api/studentTasks";
 import { REVIEW_LABELS } from "../api/reviews";
+import { taskUnderRevisionMessage } from "../api/studentTaskAccess";
 import TaskBadges from "./TaskBadges";
 import codeIcon from "../assets/student/code.svg";
 import pendingIcon from "../assets/submissions/queue-Inbox.svg";
@@ -19,8 +20,10 @@ export default function StudentTaskCard({ task }: { task: StudentTask }) {
         {task.progress_status === "COMPLETED" ? REVIEW_LABELS[task.review_status ?? "PENDING"] : progressLabels[task.progress_status ?? "NOT_STARTED"]}
       </span>
     </div>
-    <h2><Link to={`/student/tasks/${task.id}`}>{task.title}</Link></h2><p className="student-description">{task.description}</p>
+    <h2><Link to={`/student/tasks/${task.id}`}>{task.title}</Link></h2>
+    {task.is_available !== false && <p className="student-description">{task.description}</p>}
     <TaskBadges task={task} />
+    {task.is_available === false && <p role="status">{taskUnderRevisionMessage}</p>}
     {task.deadline && <p className="student-task-deadline">Termin: <time dateTime={task.deadline}>{new Date(task.deadline).toLocaleString("pl-PL", { dateStyle: "short", timeStyle: "short" })}</time>{task.is_overdue && <strong> · po terminie</strong>}</p>}
     <div className="student-card-footer"><span>{task.estimated_time_minutes == null ? "Czas nieokreślony" : `~${task.estimated_time_minutes} min`}</span><Link className="admin-button" to={`/student/tasks/${task.id}`}>Zobacz zadanie</Link></div>
   </article>;

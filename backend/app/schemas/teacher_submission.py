@@ -38,6 +38,10 @@ class SubmissionPage(BaseModel):
 class SubmissionHistory(BaseModel):
     student: SubmissionStudent | None
     items: list[SubmissionSummary]
+    can_view_student_notes: bool
+    total: int
+    limit: int
+    offset: int
 
 
 class UsedHintSnapshot(BaseModel):

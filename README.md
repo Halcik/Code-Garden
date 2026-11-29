@@ -107,6 +107,10 @@ Jeśli jeden serwer zakończy działanie, drugi oraz kontenery również zostan�
 
 Możesz też uruchamiać serwery osobno: `npm run dev:frontend` i `npm run dev:backend`.
 Sam Judge0 uruchomisz przez `npm run dev:judge0`. Docker Desktop musi być włączony.
+
+Produkcyjne wykonywanie niezaufanego kodu wymaga dedykowanej VM dla Judge0,
+poza hostem aplikacji i jej bazy. Lokalny wspólny Docker służy rozwojowi
+z zaufanym kodem. Zobacz [model bezpieczeństwa i wdrożenie Judge0](backend/judge0/SECURITY.md).
 Pierwszy build obrazu może potrwać kilka–kilkanaście minut; kolejne korzystają z cache.
 Przy pierwszej konfiguracji wykonaj smoke test zapisujący ID do `backend/.env`
 zgodnie z [KAN-32](docs/KAN-32.md); skrypt startowy nie nadpisuje mapowania środowisk.

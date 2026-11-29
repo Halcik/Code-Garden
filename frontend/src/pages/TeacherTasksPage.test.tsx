@@ -137,6 +137,48 @@ it("opens assignments from the new column between update and usage", async () =>
   expect(screen.queryByRole("dialog")).toBeNull();
 });
 
+it.each([false, true])("manages direct and group sources of a withdrawn foreign task (archived: %s)", async archived => {
+  const withdrawn: Task = { ...task, author_id: 99, status: "READY", is_archived: archived, has_assignments: true };
+  let rows = [
+    { id: 11, task_id: 7, student_id: 3, student_login: "uczen", assigned_by_teacher_id: 1,
+      group_id: null as number | null, source_group_id: null as number | null, group_name: null as string | null, created_at: task.created_at, deadline: null },
+    { id: 12, task_id: 7, student_id: 3, student_login: "uczen", assigned_by_teacher_id: 1,
+      group_id: 4, source_group_id: 4, group_name: "Python", created_at: task.created_at, deadline: null },
+  ];
+  vi.mocked(apiFetch).mockImplementation(async (path, options) => {
+    if (path === "/teacher/groups") return Response.json([{ id: 4, name: "Python", student_count: 1 }]);
+    if (options?.method === "DELETE") {
+      rows = rows.filter(row => !path.endsWith(`/assignments/${row.id}`));
+      return new Response(null, { status: 204 });
+    }
+    if (path.endsWith("/assignments")) return Response.json(rows);
+    return response(path, rows.length ? 1 : 0, rows.length ? [withdrawn] : []);
+  });
+  renderPage();
+  await screen.findByRole("table");
+  fireEvent.click(screen.getByRole("button", { name: "Przypisane" }));
+  const manage = await screen.findByRole("button", { name: `Zarządzaj przypisaniami: ${task.title}` });
+  expect((manage as HTMLButtonElement).disabled).toBe(false);
+  expect(screen.getByText("Tylko zarządzanie przypisaniami")).toBeTruthy();
+  expect(screen.queryByRole("link", { name: task.title })).toBeNull();
+  expect(screen.queryByRole("button", { name: "Przywróć" })).toBeNull();
+  expect(screen.queryByRole("button", { name: `Więcej akcji: ${task.title}` })).toBeNull();
+  fireEvent.click(manage);
+  const dialog = within(await screen.findByRole("dialog", { name: "Przypisania zadania" }));
+  await dialog.findByText("Bezpośrednio");
+  expect(dialog.getByText("Python", { selector: "td" })).toBeTruthy();
+  expect(dialog.getByLabelText("Szukaj ucznia w swoich grupach").closest("fieldset")?.disabled).toBe(true);
+  for (let index = 0; index < 2; index++) {
+    fireEvent.click(dialog.getAllByRole("button", { name: /Cofnij przypisanie/ })[0]);
+    fireEvent.click(dialog.getByRole("button", { name: "Potwierdź cofnięcie" }));
+    await waitFor(() => expect(rows).toHaveLength(1 - index));
+    await waitFor(() => expect(dialog.queryByRole("group", { name: "Potwierdź cofnięcie przypisania" })).toBeNull());
+  }
+  fireEvent.click(dialog.getByRole("button", { name: "Zamknij" }));
+  await waitFor(() => expect(screen.queryByText(task.title)).toBeNull());
+  expect(vi.mocked(apiFetch).mock.calls.some(([path]) => path.startsWith("/teacher/assignment-students"))).toBe(false);
+});
+
 it.each([["DRAFT", false], ["READY", true]])("disables assigning a %s task archived=%s", async (status, archived) => {
   vi.mocked(apiFetch).mockImplementation(async path => response(path, 1, [{ ...task, status: status as Task["status"], is_archived: archived }]));
   renderPage(); await screen.findByRole("table");

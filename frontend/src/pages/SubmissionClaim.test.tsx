@@ -17,7 +17,7 @@ beforeEach(() => {
   vi.mocked(apiFetch).mockReset().mockImplementation(async path => {
     if (path.endsWith("/claim")) { if (conflict) return Response.json({}, { status: 409 }); claimed = true; return Response.json({ reviewer_teacher_id: 2 }); }
     if (path.endsWith("/task")) return Response.json({ id: 7, title: "Zadanie", instructions: "Wypisz liczbę" });
-    if (path.includes("/students/")) return Response.json({ student, items: [version()] });
+    if (path.includes("/students/")) return Response.json({ student, items: [version()], total: 1, limit: 25, offset: 0, can_view_student_notes: claimed });
     return Response.json({ ...version(), student, task_id: 7, source_code: "print(1)", total_hints: 0, used_hints: [], test_results: [] });
   });
 });

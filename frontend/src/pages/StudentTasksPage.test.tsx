@@ -5,7 +5,13 @@ import { apiFetch } from "../api/client";
 import StudentTasksPage from "./StudentTasksPage";
 import StudentTaskPage from "./StudentTaskPage";
 
-vi.mock("../components/StudentAssignedTasks", () => ({ default: () => <section aria-label="Przypisane zadania"><h2>Zadania przypisane przez nauczyciela</h2></section> }));
+vi.mock("../components/StudentAssignedTasks", async () => {
+  const { useEffect } = await import("react");
+  return { default: ({ onOverdueCountChange }: { onOverdueCountChange: (count: number | null) => void }) => {
+    useEffect(() => onOverdueCountChange(0), [onOverdueCountChange]);
+    return <section aria-label="Przypisane zadania"><h2>Zadania przypisane przez nauczyciela</h2></section>;
+  } };
+});
 vi.mock("../api/client", () => ({ apiFetch: vi.fn() }));
 vi.mock("../auth/AuthProvider", () => ({ useAuth: () => ({ retrySession }) }));
 const retrySession = vi.fn();
@@ -301,7 +307,7 @@ it("filters progress on the backend and resets pagination", async () => {
   fireEvent.click(tabs.getByRole("button", { name: /^Wszystkie/ }));
   await loaded();
   expect(requests().at(-1)?.has("progress_status")).toBe(false);
-  expect((tabs.getByRole("button", { name: "Po terminie" }) as HTMLButtonElement).disabled).toBe(false);
+  expect((await tabs.findByRole("button", { name: "Po terminie" }) as HTMLButtonElement).disabled).toBe(false);
 });
 
 it("shows each student's progress on task cards", async () => {

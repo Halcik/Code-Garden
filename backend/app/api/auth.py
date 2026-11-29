@@ -3,7 +3,7 @@ from sqlalchemy.orm import Session
 
 from app.api.dependencies import check_origin, get_current_user
 from app.core.config import get_settings
-from app.core.rate_limit import check_auth_ip, check_login_attempt
+from app.core.rate_limit import check_auth_ip, check_login_attempt, get_auth_limiter
 from app.core.security import create_access_token
 from app.db.session import get_db
 from app.models.user import User
@@ -21,8 +21,8 @@ def register(data: RegisterRequest, db: Session = Depends(get_db)):
 
 @router.post("/login", response_model=UserResponse,
              dependencies=[Depends(check_origin), Depends(check_auth_ip)])
-def login(data: LoginRequest, response: Response, db: Session = Depends(get_db)):
-    check_login_attempt(data.login)
+def login(data: LoginRequest, response: Response, db: Session = Depends(get_db), limiter=Depends(get_auth_limiter)):
+    check_login_attempt(data.login, limiter)
     user = authenticate_user(db, data.login, data.password)
     settings = get_settings()
     response.set_cookie(key=settings.cookie_name, value=create_access_token(user.id),

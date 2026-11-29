@@ -5,18 +5,24 @@ from app.models.task import Task, TaskStatus
 from app.models.solution import SolutionDraft, Submission
 from app.models.review import SubmissionReview
 from app.schemas.task import StudentTaskResponse
+from app.services.student_task_access import STUDENT_AVAILABLE_STATUSES
+
+
+def teacher_assignment_filter(teacher_id):
+    return select(TaskAssignment.id).where(TaskAssignment.task_id == Task.id,
+        TaskAssignment.assigned_by_teacher_id == teacher_id).correlate(Task).exists()
 
 
 def teacher_visible_task_filter(teacher_id):
     return or_(Task.author_id == teacher_id,
-               and_(Task.status == TaskStatus.PUBLISHED, Task.is_archived.is_(False)))
+               and_(Task.status == TaskStatus.PUBLISHED, Task.is_archived.is_(False)),
+               teacher_assignment_filter(teacher_id))
 
 
 def teacher_task_tab_counts(db, teacher_id, filters):
     own = Task.author_id == teacher_id
     active = Task.is_archived.is_(False)
-    assigned = select(TaskAssignment.id).where(TaskAssignment.task_id == Task.id,
-        TaskAssignment.assigned_by_teacher_id == teacher_id).correlate(Task).exists()
+    assigned = teacher_assignment_filter(teacher_id)
     conditions = {
         "OWN": own,
         "ASSIGNED": assigned,
@@ -44,8 +50,9 @@ def task_filters(*, search=None, topic=None, difficulty=None, task_type=None):
     return filters
 
 
-def task_page(db, filters, *, sort_by, sort_order, limit, offset, student_id=None, progress_status=None, overdue=False, assignment_deadlines=False):
-    count_filters = list(filters)
+def task_page(db, filters, *, sort_by, sort_order, limit, offset, student_id=None, progress_status=None, overdue=False, assignment_deadlines=False, overdue_count_filters=None):
+    # The badge describes assigned work even when the current page is a catalogue.
+    count_filters = list(filters if overdue_count_filters is None else overdue_count_filters)
     progress = None
     progress_counts = None
     if student_id is not None:
@@ -76,8 +83,12 @@ def task_page(db, filters, *, sort_by, sort_order, limit, offset, student_id=Non
         items = db.scalars(query).all()
     else:
         rows = db.execute(query).all()
-        items = [dict(**StudentTaskResponse.model_validate(task).model_dump(), progress_status=status)
+        items = [dict(**StudentTaskResponse.model_validate(task).model_dump(), progress_status=status,
+                      is_available=task.status in STUDENT_AVAILABLE_STATUSES)
                  for task, status, *_ in rows]
+        for item in items:
+            if not item["is_available"]:
+                item["description"] = ""
         if assignment_deadlines:
             for item, row in zip(items, rows):
                 item.update(deadline=row[2], is_overdue=row[3])

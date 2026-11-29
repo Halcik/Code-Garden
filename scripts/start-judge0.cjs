@@ -11,7 +11,7 @@ function prepareJudge0() {
   const compose = ["compose", "-f", path.join(judge0, "compose.yaml")];
   run(python, [path.join(judge0, "init_env.py")]);
   console.log("Przygotowanie obrazu Judge0 (kolejne uruchomienia korzystaja z cache)...");
-  run("docker", [...compose, "build", "server"]);
+  run("docker", [...compose, "build", "server", "worker"]);
   console.log("Uruchamianie Judge0 i oczekiwanie na gotowosc...");
   run("docker", [...compose, "up", "-d", "--no-build", "--wait", "--wait-timeout", "180"]);
 }

@@ -6,7 +6,7 @@ import { useAuth } from "../auth/AuthProvider";
 import StudentTaskCard from "./StudentTaskCard";
 import clipboardIcon from "../assets/teacher/clipboard-list.svg";
 
-export default function StudentAssignedTasks({ filters }: { filters: CatalogFilters }) {
+export default function StudentAssignedTasks({ filters, onOverdueCountChange }: { filters: CatalogFilters; onOverdueCountChange?: (count: number | null) => void }) {
   const { retrySession } = useAuth();
   const [data, setData] = useState<StudentTaskList | null>(null);
   const [offset, setOffset] = useState(0);
@@ -16,11 +16,13 @@ export default function StudentAssignedTasks({ filters }: { filters: CatalogFilt
   useEffect(() => {
     const controller = new AbortController();
     setLoading(true); setError("");
+    onOverdueCountChange?.(null);
     listStudentTasks({ ...filters, offset, view: "assigned" }, controller.signal)
       .then(result => {
         if (controller.signal.aborted) return;
         if (result.total > 0 && offset >= result.total) setOffset(Math.floor((result.total - 1) / result.limit) * result.limit);
         setData(result);
+        onOverdueCountChange?.(result.overdue_count ?? 0);
       })
       .catch(reason => {
         if (controller.signal.aborted) return;
@@ -28,7 +30,7 @@ export default function StudentAssignedTasks({ filters }: { filters: CatalogFilt
         if (reason instanceof TasksApiError && [401, 403].includes(reason.status)) retrySession();
       }).finally(() => { if (!controller.signal.aborted) setLoading(false); });
     return () => controller.abort();
-  }, [filters.search, filters.topic, filters.difficulty, filters.task_type, filters.sort_by, filters.sort_order, filters.progress_status, filters.overdue, offset, attempt, retrySession]);
+  }, [filters.search, filters.topic, filters.difficulty, filters.task_type, filters.sort_by, filters.sort_order, filters.progress_status, filters.overdue, offset, attempt, retrySession, onOverdueCountChange]);
   return <section className="student-assigned-section" aria-label="Przypisane zadania" aria-busy={loading}>
     <div className="student-section-heading"><div><h2>Zadania przypisane przez nauczyciela</h2></div></div>
     {loading ? <p className="admin-card admin-state" role="status">Ładowanie przypisanych zadań…</p>

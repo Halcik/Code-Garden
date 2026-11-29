@@ -7,6 +7,7 @@ import httpx
 
 from app.core.config import Settings
 from app.schemas.execution import RunResponse
+from app.services.execution_context import mark_pending_job
 
 
 class Judge0Error(Exception):
@@ -35,6 +36,8 @@ class Judge0Service:
             response.raise_for_status()
             return response.json()
         except httpx.HTTPStatusError as exc:
+            if method == "POST" and path == "/submissions" and exc.response.status_code in (422, 429):
+                mark_pending_job(False)
             if exc.response.status_code == 422:
                 raise Judge0Error(503, "Judge0 does not support this environment or execution limits") from None
             raise Judge0Error(503, "Judge0 is unavailable") from None
@@ -44,6 +47,8 @@ class Judge0Service:
             raise Judge0Error(502, "Invalid Judge0 response") from None
 
     async def create_submission(self, client: httpx.AsyncClient, *, source_code: str, stdin: str, language_id: int, cpu: float, memory: int, additional_files: str | None = None) -> str:
+        # A timeout during POST does not prove Judge0 rejected the job.
+        mark_pending_job(True)
         result = await self.request(client, "POST", "/submissions", params={"base64_encoded": "true", "wait": "false"}, json={
             "source_code": base64.b64encode(source_code.encode()).decode(),
             "stdin": base64.b64encode(stdin.encode()).decode(),
@@ -80,6 +85,7 @@ class Judge0Service:
                         if type(status) is not int or status not in range(1, 15):
                             raise ValueError("Invalid status")
                         if status not in (1, 2):
+                            mark_pending_job(False)
                             if status in (13, 14):
                                 raise Judge0Error(502, "Judge0 could not execute the program")
                             def decode(value):

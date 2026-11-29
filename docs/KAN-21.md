@@ -80,7 +80,9 @@ Operacje POST auth sprawdzają Origin; żądania bez Origin z `Sec-Fetch-Site: c
 są odrzucane. Backend dopuszcza skonfigurowane originy CORS z credentials.
 Login i rejestracja współdzielą limit 30 żądań/minutę na IP; logowanie ma dodatkowo
 10 prób/minutę na znormalizowany login. Limit zwraca 429 i `Retry-After`.
-Liczniki są w pamięci jednego procesu.
+Liczniki są współdzielone w PostgreSQL (migracja `0021`), również między workerami
+i po restarcie API. Stała pula 10 000 kluczy odzyskuje wygasłe miejsca przez indeks;
+nie ma skanowania wszystkich kluczy. Szczegóły: [backend README](../backend/README.md).
 
 ## Pliki implementacji
 

@@ -7,6 +7,7 @@ import { getHintSummary, getStudentHint } from "../api/studentHints";
 import StudentTaskPage from "./StudentTaskPage";
 import { friendlyMessages, fallbackMessage } from "../utils/pythonError";
 import StudentTasksPage from "./StudentTasksPage";
+import { taskUnderRevisionMessage } from "../api/studentTaskAccess";
 import { ProtectedRoute } from "../auth/RouteGuards";
 
 const auth = vi.hoisted(() => ({ retrySession: vi.fn(), role: "STUDENT" }));
@@ -57,6 +58,13 @@ beforeEach(() => {
   vi.mocked(apiFetch).mockReset().mockImplementation(async () => Response.json(task));
 });
 afterEach(cleanup);
+
+it("explains a publication pause instead of opening the editor", async () => {
+  vi.mocked(apiFetch).mockResolvedValue(Response.json({ detail: { code: "task_under_revision" } }, { status: 409 }));
+  mount();
+  expect(await screen.findByText(taskUnderRevisionMessage)).toBeTruthy();
+  expect(screen.queryByRole("textbox", { name: "Twój kod Python" })).toBeNull();
+});
 
 it("opens the real detail screen from the catalog and returns to the catalog", async () => {
   vi.mocked(apiFetch).mockImplementation(async path => path.startsWith("/student/tasks?")
