@@ -1,6 +1,7 @@
 import { afterEach, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import TaskHints from "./TaskHints";
+import type { HintPreviewState } from "./TaskHints";
 import { hintRequest } from "../../api/taskHints";
 import type { TaskHint } from "../../api/taskHints";
 vi.mock("../../api/taskHints", () => ({ hintRequest: vi.fn() }));
@@ -9,9 +10,9 @@ vi.mock("./EditorIcon", () => ({ default: () => <span /> }));
 afterEach(() => { cleanup(); vi.restoreAllMocks(); vi.mocked(hintRequest).mockReset(); });
 const item = (id: number): TaskHint => ({ id, task_id: 7, position: id, title: `Hint ${id}`, content: `Content ${id}` });
 const change = (label: string, value: string) => fireEvent.change(screen.getByLabelText(label), { target: { value } });
-async function open(items: TaskHint[] = []) {
+async function open(items: TaskHint[] = [], onPreviewChange?: (state: HintPreviewState) => void) {
   vi.mocked(hintRequest).mockResolvedValue(items);
-  render(<TaskHints taskId="7" readOnly={false} />);
+  render(<TaskHints taskId="7" readOnly={false} onPreviewChange={onPreviewChange} />);
   await waitFor(() => expect((screen.getByRole("button", { name: "Dodaj podpowiedź" }) as HTMLButtonElement).disabled).toBe(false));
 }
 it("rejects whitespace and creates a hint with trimmed fields", async () => {
@@ -58,11 +59,44 @@ it("provides loaded hints in their current order for student preview", async () 
   expect(vi.mocked(hintRequest).mock.calls.every(([, , method]) => !method || method === "GET")).toBe(true);
 });
 it("keeps the draft and restores server data after a failed save", async () => {
-  await open([item(1)]); fireEvent.click(screen.getByRole("button", { name: "Edytuj" }));
+  const onPreviewChange = vi.fn();
+  await open([item(1)], onPreviewChange); fireEvent.click(screen.getByRole("button", { name: "Edytuj" }));
   change("Tytuł", "Draft");
   vi.mocked(hintRequest).mockRejectedValueOnce(new Error("Save failed")).mockResolvedValueOnce([item(1)]);
   fireEvent.submit(screen.getByRole("form")); await screen.findByText("Save failed");
   await waitFor(() => expect((screen.getByRole("form").querySelector("fieldset") as HTMLFieldSetElement).disabled).toBe(false));
   expect((screen.getByLabelText("Tytuł") as HTMLInputElement).value).toBe("Draft");
   expect(screen.getByText("Podpowiedź 1 · Hint 1")).toBeTruthy();
+  expect(onPreviewChange).toHaveBeenLastCalledWith({ items: [{ title: "Draft", content: "Content 1" }], loading: false, failed: false });
+});
+
+it("previews unsaved edits in place without changing saved hints, and restores them on cancel", async () => {
+  const onPreviewChange = vi.fn();
+  const hints = [item(2), item(1)];
+  await open(hints, onPreviewChange);
+  fireEvent.click(within(screen.getByText("Podpowiedź 2 · Hint 2").closest(".editor-hint-row") as HTMLElement).getByRole("button", { name: "Edytuj" }));
+  change("Tytuł", "New title"); change("Treść podpowiedzi", "Unsaved content");
+  expect(onPreviewChange).toHaveBeenLastCalledWith({
+    items: [{ title: "New title", content: "Unsaved content" }, { title: "Hint 1", content: "Content 1" }], loading: false, failed: false,
+  });
+  expect(hints).toEqual([item(2), item(1)]);
+  expect(hintRequest).toHaveBeenCalledTimes(1);
+  fireEvent.click(screen.getByRole("button", { name: "Anuluj" }));
+  expect(onPreviewChange).toHaveBeenLastCalledWith({
+    items: [{ title: "Hint 2", content: "Content 2" }, { title: "Hint 1", content: "Content 1" }], loading: false, failed: false,
+  });
+});
+
+it.each([undefined, "7"])("previews a new unfinished hint without persisting it (task %s)", async taskId => {
+  const onPreviewChange = vi.fn(), onDraftChange = vi.fn();
+  vi.mocked(hintRequest).mockResolvedValue([]);
+  render(<TaskHints taskId={taskId} readOnly={false} onPreviewChange={onPreviewChange} onDraftChange={onDraftChange} />);
+  await waitFor(() => expect((screen.getByRole("button", { name: "Dodaj podpowiedź" }) as HTMLButtonElement).disabled).toBe(false));
+  fireEvent.click(screen.getByRole("button", { name: "Dodaj podpowiedź" }));
+  change("Tytuł", "New hint"); change("Treść podpowiedzi", "Unfinished content");
+  expect(onPreviewChange).toHaveBeenLastCalledWith({ items: [{ title: "New hint", content: "Unfinished content" }], loading: false, failed: false });
+  expect(onDraftChange).not.toHaveBeenCalled();
+  expect(vi.mocked(hintRequest).mock.calls.every(([, , method]) => !method || method === "GET")).toBe(true);
+  fireEvent.click(screen.getByRole("button", { name: "Anuluj" }));
+  expect(onPreviewChange).toHaveBeenLastCalledWith({ items: [], loading: false, failed: false });
 });
