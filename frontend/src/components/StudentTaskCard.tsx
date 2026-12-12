@@ -3,6 +3,7 @@ import type { StudentTask } from "../api/studentTasks";
 import { REVIEW_LABELS } from "../api/reviews";
 import { taskUnderRevisionMessage } from "../api/studentTaskAccess";
 import TaskBadges from "./TaskBadges";
+import TaskMarkdown from "./TaskMarkdown";
 import codeIcon from "../assets/student/code.svg";
 import pendingIcon from "../assets/submissions/queue-Inbox.svg";
 import acceptedIcon from "../assets/submissions/queue-CircleCheckBig.svg";
@@ -21,7 +22,7 @@ export default function StudentTaskCard({ task }: { task: StudentTask }) {
       </span>
     </div>
     <h2><Link to={`/student/tasks/${task.id}`}>{task.title}</Link></h2>
-    {task.is_available !== false && <p className="student-description">{task.description}</p>}
+    {task.is_available !== false && <TaskMarkdown className="student-description">{task.description}</TaskMarkdown>}
     <TaskBadges task={task} />
     {task.is_available === false && <p role="status">{taskUnderRevisionMessage}</p>}
     {task.deadline && <p className="student-task-deadline">Termin: <time dateTime={task.deadline}>{new Date(task.deadline).toLocaleString("pl-PL", { dateStyle: "short", timeStyle: "short" })}</time>{task.is_overdue && <strong> · po terminie</strong>}</p>}

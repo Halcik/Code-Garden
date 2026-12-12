@@ -51,6 +51,15 @@ it("loads the teacher queue, filters it and opens the read-only task", async () 
   expect(screen.queryByText(/Weryfikacja rozwiązania referencyjnego — placeholder/)).toBeNull();
   expect(screen.queryByText("Zaliczone")).toBeNull();
 });
+
+it("renders Markdown in the publication preview for all educational fields", async () => {
+  current = { ...task, description: "## Opis Markdown", instructions: "Zastosuj **pętlę** i `print()`.", theory: "- Pierwsza zasada\n- Druga zasada" };
+  mount(true);
+  expect(await screen.findByRole("heading", { name: "Opis Markdown" })).toBeTruthy();
+  expect(screen.getByText("pętlę").tagName).toBe("STRONG");
+  expect(screen.getByText("print()").tagName).toBe("CODE");
+  expect(screen.getByText("Pierwsza zasada").tagName).toBe("LI");
+});
 it("requires a comment for changes and sends the exact publication round", async () => {
   mount(true); await screen.findByText("Wypisz słownik");
   fireEvent.click(screen.getAllByRole("button", { name: "Poproś o poprawki" })[0]);

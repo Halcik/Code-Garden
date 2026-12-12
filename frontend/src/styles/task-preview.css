@@ -1,0 +1,7 @@
+.group-form-panel.task-preview-dialog { width: min(1400px, calc(100vw - 32px)); padding: 24px; background: var(--color-background); }
+.task-preview-toolbar { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; }
+.task-preview-toolbar h2 { font-size: 18px; }
+.task-preview-toolbar p { margin-top: 6px; color: var(--color-text-secondary); font-size: 13px; }
+.task-preview-toolbar button { flex-shrink: 0; }
+.student-catalog-label { color: var(--color-catalog-accent); }
+@media (max-width: 750px) { .task-preview-toolbar { flex-wrap: wrap; } }

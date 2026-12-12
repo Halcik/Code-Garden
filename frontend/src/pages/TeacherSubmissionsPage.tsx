@@ -1,4 +1,5 @@
 import { lazy, Suspense, useEffect, useState } from "react";
+import TaskMarkdown from "../components/TaskMarkdown";
 import { Link, useLocation, useParams } from "react-router-dom";
 import { getTask } from "../api/tasks";
 import type { Task } from "../api/tasks";
@@ -156,8 +157,8 @@ function TeacherSubmissionsWorkspace() {
       : <div className="submission-layout"><div className="submission-main" aria-busy={detailLoading}>
         <section className="admin-card submission-panel" aria-labelledby="submission-instructions-title">
           <h2 id="submission-instructions-title">Polecenie</h2>
-          {task?.description?.trim() && <p className="submission-instructions">{task.description}</p>}
-          {task?.instructions?.trim() ? <p className="submission-instructions">{task.instructions}</p>
+          {task?.description?.trim() && <TaskMarkdown>{task.description}</TaskMarkdown>}
+          {task?.instructions?.trim() ? <TaskMarkdown>{task.instructions}</TaskMarkdown>
             : !task?.description?.trim() && <p>Brak polecenia zadania.</p>}
         </section>
         {detailLoading && <p role="status">Ładowanie wersji…</p>}

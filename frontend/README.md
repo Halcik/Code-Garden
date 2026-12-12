@@ -109,6 +109,51 @@ Walidacja kompilacji:
 npm run build
 ```
 
+## Markdown w treściach zadań
+
+Opis, instrukcje i teoria są zapisywane jako tekst Markdown. Formularz zachowuje
+składnię i wcięcia kodu; zmiana renderowania nie wymaga migracji bazy ani zmiany API.
+Wspólny `TaskMarkdown` formatuje treści w widoku ucznia, opisach katalogu,
+podglądzie recenzji publikacji i poleceniach przy ocenianiu rozwiązań.
+
+Przycisk „Podgląd” w formularzu tworzenia i edycji otwiera okno z bieżącym tytułem,
+metadanymi, opisem, poleceniem, teorią i kodem startowym tylko do odczytu.
+Podgląd działa również przed zapisaniem zadania i uwzględnia niezapisane zmiany.
+Podgląd i ekran ucznia korzystają z tego samego `StudentTaskView` oraz tych samych stylów:
+nagłówka, oznaczeń, kolumn z materiałami i kodem, danych wejściowych, wyniku oraz testów.
+Podpowiedzi są odsłaniane kolejno przez wspólny `StudentTaskHintsView`; w podglądzie
+odbywa się to lokalnie, na aktualnej liście formularza, bez zapisu wykorzystania.
+Przyciski zapisu, uruchamiania, sprawdzania i wysyłania pozostają widoczne i wyłączone.
+Kod i dane wejściowe w podglądzie są tylko do odczytu; nie powstaje draft ucznia.
+Zamknięcie przyciskiem lub Escape przywraca formularz i fokus, bez zapisywania danych.
+
+Obsługiwane są nagłówki, pogrubienie, kursywa, listy (również numerowane i zagnieżdżone),
+kod inline, bloki kodu, cytaty i bezpieczne linki. Przykład:
+
+````markdown
+## Polecenie
+
+**Wypisz** liczby, korzystając z `range()`:
+
+1. Wczytaj dane.
+2. Oblicz wynik.
+
+```python
+for i in range(3):
+    print(i)
+```
+````
+
+Zwykły tekst nadal działa; zachowujemy podziały wierszy w akapitach. Bloki kodu
+zachowują wcięcia i mają przewijanie poziome. Style korzystają z kolorów bieżącego motywu.
+
+Renderer używa [react-markdown](https://github.com/remarkjs/react-markdown#security)
+bez pluginów interpretujących HTML i bez `dangerouslySetInnerHTML`. Surowy HTML jest
+wyświetlany jako tekst. Lista dozwolonych elementów obejmuje wyłącznie formatowanie;
+obrazki i osadzane dokumenty nie są renderowane. Domyślna transformacja URL blokuje
+niebezpieczne protokoły, m.in. `javascript:`, `vbscript:` i `data:`.
+Testy obejmują formatowanie, próby XSS oraz tworzenie i edycję z zachowaniem Markdown.
+
 ## KAN-22: routing i role
 
 Szczeg??y ochrony tras, konfiguracja hostingu SPA i scenariusze test?w dla wszystkich

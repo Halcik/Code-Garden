@@ -46,6 +46,17 @@ it("disables all mutations for an archived task", async () => {
   render(<TaskHints taskId="7" readOnly />); await screen.findByText("Content 1");
   for (const button of screen.getAllByRole("button")) expect((button as HTMLButtonElement).disabled).toBe(true);
 });
+
+it("provides loaded hints in their current order for student preview", async () => {
+  const onPreviewChange = vi.fn();
+  vi.mocked(hintRequest).mockResolvedValue([item(2), item(1)]);
+  render(<TaskHints taskId="7" readOnly onPreviewChange={onPreviewChange} />);
+  await waitFor(() => expect(onPreviewChange).toHaveBeenLastCalledWith({
+    items: [{ title: "Hint 2", content: "Content 2" }, { title: "Hint 1", content: "Content 1" }],
+    loading: false, failed: false,
+  }));
+  expect(vi.mocked(hintRequest).mock.calls.every(([, , method]) => !method || method === "GET")).toBe(true);
+});
 it("keeps the draft and restores server data after a failed save", async () => {
   await open([item(1)]); fireEvent.click(screen.getByRole("button", { name: "Edytuj" }));
   change("Tytuł", "Draft");

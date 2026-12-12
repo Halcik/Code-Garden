@@ -1,6 +1,9 @@
 import { AuthorPublicationHistory } from "./PublicationReviewsPage";
+import TaskMarkdownHelp from "../components/teacher/TaskMarkdownHelp";
+import TaskPreviewDialog from "../components/teacher/TaskPreviewDialog";
 import { submitPublication, withdrawPublication } from "../api/publication";
 import TaskHints from "../components/teacher/TaskHints";
+import type { HintPreviewState } from "../components/teacher/TaskHints";
 import TaskAssignments from "../components/teacher/TaskAssignments";
 import TaskTests from "../components/teacher/TaskTests";
 import { lazy, Suspense, useEffect, useRef, useState } from "react";
@@ -14,7 +17,7 @@ import { useAuth } from "../auth/AuthProvider";
 
 const PythonCodeEditor = lazy(() => import("../components/PythonCodeEditor"));
 import EditorIcon from "../components/teacher/EditorIcon";
-import { PlaceholderButton, ReviewRule, TaskSettingsPlaceholders } from "../components/teacher/TaskEditorPlaceholders";
+import { ReviewRule, TaskSettingsPlaceholders } from "../components/teacher/TaskEditorPlaceholders";
 import "../styles/task-editor.css";
 
 const emptyForm = { python_version: "3.13", time_limit_seconds: "2", memory_limit_mb: "256", title: "", topic: "", description: "", theory: "", instructions: "", starter_code: "", difficulty: "", task_type: "", status: "DRAFT", estimated_time_minutes: "" };
@@ -36,6 +39,8 @@ export default function TaskFormPage() {
   const [publicationStarted, setPublicationStarted] = useState(false);
   const [archiving, setArchiving] = useState(false);
   const [assigning, setAssigning] = useState(false);
+  const [previewing, setPreviewing] = useState(false);
+  const [previewHints, setPreviewHints] = useState<HintPreviewState>({ items: [], loading: Boolean(taskId), failed: false });
   const [attempt, setAttempt] = useState(0);
   const [draftTests, setDraftTests] = useState<TestInput[]>([]);
   const [testCount, setTestCount] = useState<number | null>(null);
@@ -66,6 +71,8 @@ export default function TaskFormPage() {
     generation.current += 1;
     setError(""); setLoadError(""); setSuccess(""); setOriginal(null); setForm(emptyForm); setArchived(false);
     setAssigning(false);
+    setPreviewing(false);
+    setPreviewHints({ items: [], loading: Boolean(taskId), failed: false });
     setDraftTests([]); setDraftHints([]); setEditingTest(false); setEditingHint(false);
     if (!taskId) { setLoading(false); return () => controller.abort(); }
     setLoading(true);
@@ -162,7 +169,7 @@ export default function TaskFormPage() {
         <p className="editor-save-note">{saving ? "Zapisywanie zmian…" : (taskId ? "Edytuj dane zadania" : "Nowa wersja robocza · Uzupełnij informacje i zapisz zadanie")}</p>
         {taskId && <Link className="teacher-open-link" to={`/teacher/tasks/${taskId}/submissions`}>Rozwiązania uczniów</Link>}
       </div>
-      <div className="editor-header-actions"><PlaceholderButton icon="Eye">Podgląd</PlaceholderButton>
+      <div className="editor-header-actions"><button type="button" className="admin-button" disabled={loading || saving || Boolean(loadError)} onClick={() => setPreviewing(true)}><EditorIcon name="Eye" />Podgląd</button>
         <button type="button" className="admin-button primary" disabled={!taskId || loading || saving || Boolean(loadError)} title={!taskId ? "Najpierw zapisz zadanie" : undefined} onClick={() => setAssigning(true)}><EditorIcon name="Send" />Przypisz zadanie</button>
         {archived ? <button className="admin-button primary" type="button" disabled={saving} onClick={restore}>{saving ? "Przywracanie…" : "Przywróć"}</button>
           : <button className="admin-button primary" form="task-basics-form" disabled={saving || readOnly || loading || Boolean(loadError)} type="submit"><EditorIcon name="Save" />{saving ? "Zapisywanie…" : taskId ? "Zapisz zmiany" : "Utwórz zadanie"}</button>}
@@ -185,15 +192,16 @@ export default function TaskFormPage() {
                   {select("difficulty", "Poziom trudności", DIFFICULTIES)}{select("task_type", "Typ zadania", TASK_TYPES)}
                   <label>Przewidywany czas (minuty)<input type="number" min={1} max={2147483647} step={1} placeholder="np. 20" value={form.estimated_time_minutes} onChange={event => change("estimated_time_minutes", event.target.value)} /></label>
                 </div>
-                <label>Krótki opis<textarea rows={3} placeholder="Dodaj krótki opis zadania" value={form.description} onChange={event => change("description", event.target.value)} /></label>
+                <label>Krótki opis<textarea aria-describedby="task-education-markdown-help" rows={3} placeholder="Dodaj krótki opis zadania" value={form.description} onChange={event => change("description", event.target.value)} /></label>
                 <div className="editor-basics-footer">{select("status", "Status", Object.fromEntries(Object.entries(STATUSES).filter(([key]) => ["DRAFT", "READY", form.status].includes(key))))}<Link className="admin-button" to="/teacher/tasks">Anuluj</Link></div>
               </fieldset>
             </form>
             <section className="admin-card editor-card" aria-label="Treści edukacyjne">
               <div className="editor-section-heading"><div><h2>Treści edukacyjne</h2><p>Teoria i szczegółowe wymagania zadania</p></div></div>
               <fieldset disabled={saving || readOnly}>
-                <label>Krótka teoria<textarea form="task-basics-form" rows={4} value={form.theory} onChange={event => change("theory", event.target.value)} /></label>
-                <label>Treść zadania<textarea form="task-basics-form" rows={5} placeholder="Dodaj polecenie i szczegółowe wymagania zadania" value={form.instructions} onChange={event => change("instructions", event.target.value)} /></label>
+                <label>Krótka teoria<textarea aria-describedby="task-education-markdown-help" form="task-basics-form" rows={4} value={form.theory} onChange={event => change("theory", event.target.value)} /></label>
+                <label>Treść zadania<textarea aria-describedby="task-education-markdown-help" form="task-basics-form" rows={5} placeholder="Dodaj polecenie i szczegółowe wymagania zadania" value={form.instructions} onChange={event => change("instructions", event.target.value)} /></label>
+                <TaskMarkdownHelp id="task-education-markdown-help" />
               </fieldset>
             </section>
             <section className="admin-card editor-card" aria-label="Kod startowy">
@@ -203,7 +211,7 @@ export default function TaskFormPage() {
               </Suspense>
             </section>
             <TaskTests key={taskId || "new"} taskId={taskId} readOnly={saving || readOnly} onDraftChange={setDraftTests} onEditingChange={setEditingTest} onReadinessChange={setTestCount} />
-            <TaskHints key={`hints-${taskId || "new"}`} taskId={taskId} readOnly={saving || readOnly} onDraftChange={setDraftHints} onEditingChange={setEditingHint} />
+            <TaskHints key={`hints-${taskId || "new"}`} taskId={taskId} readOnly={saving || readOnly} onDraftChange={setDraftHints} onEditingChange={setEditingHint} onPreviewChange={setPreviewHints} />
           </div>
           <aside className="editor-settings-column" aria-label="Ustawienia zadania"><TaskSettingsPlaceholders instructions={form.instructions} testCount={testCount} execution={<section className="admin-card editor-card" aria-label="Ustawienia wykonania">
             <h2>Ustawienia wykonania</h2>
@@ -226,6 +234,7 @@ export default function TaskFormPage() {
           </>} publicationHistory={taskId && publicationStarted ? <AuthorPublicationHistory taskId={taskId} revision={attempt} /> : undefined} onArchive={taskId && !archived ? archive : undefined} busy={saving} archiving={archiving} /></aside>
         </div>
         {taskId && assigning && <TaskAssignments key={`assignments-${taskId}`} taskId={taskId} available={!saving && !archived && ["READY", "PUBLISHED"].includes(original?.status ?? "")} onClose={() => setAssigning(false)} />}
+        {previewing && <TaskPreviewDialog task={form} hints={previewHints} onClose={() => setPreviewing(false)} />}
       </>}
   </div>;
 }

@@ -39,7 +39,9 @@ function HintForm({ initial, busy, save, close }: { initial: TaskHint | null; bu
     </fieldset>
   </form>;
 }
-export default function TaskHints({ taskId, readOnly, onDraftChange, onEditingChange }: { taskId?: string; readOnly: boolean; onDraftChange?: (items: HintInput[]) => void; onEditingChange?: (editing: boolean) => void }) {
+export type HintPreviewState = { items: HintInput[]; loading: boolean; failed: boolean };
+
+export default function TaskHints({ taskId, readOnly, onDraftChange, onEditingChange, onPreviewChange }: { taskId?: string; readOnly: boolean; onDraftChange?: (items: HintInput[]) => void; onEditingChange?: (editing: boolean) => void; onPreviewChange?: (state: HintPreviewState) => void }) {
   const { retrySession } = useAuth();
   const [hints, setHints] = useState<TaskHint[]>([]);
   const [loading, setLoading] = useState(Boolean(taskId));
@@ -51,6 +53,9 @@ export default function TaskHints({ taskId, readOnly, onDraftChange, onEditingCh
   const lock = useRef(false);
   const generation = useRef(0);
   const sensors = useListSensors();
+  useEffect(() => {
+    onPreviewChange?.({ items: hints.map(({ title, content }) => ({ title, content })), loading: loading || busy, failed });
+  }, [hints, loading, busy, failed, onPreviewChange]);
   function changeDraft(items: TaskHint[]) {
     setHints(items);
     onDraftChange?.(items.map(({ title, content }) => ({ title, content })));

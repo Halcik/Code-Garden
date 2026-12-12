@@ -1,5 +1,6 @@
 import AdminNavigation from "../components/admin/AdminNavigation";
 import TaskTests from "../components/teacher/TaskTests";
+import TaskMarkdown from "../components/TaskMarkdown";
 import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { useAuth } from "../auth/AuthProvider";
@@ -100,8 +101,8 @@ export default function PublicationReviewsPage({ admin = false }: { admin?: bool
         <div className="publication-chips"><span>{detail.task.topic}</span><span>{DIFFICULTIES[detail.task.difficulty]}</span><span>{STATUSES[detail.task.status]}</span></div>
         <Workflow status={detail.task.status} />
         <div className="publication-columns"><div className="publication-main">
-          <section className="admin-card publication-panel"><h2>Podgląd zadania</h2><p className="muted">Dokładnie tak zobaczą je uczniowie</p><p>{detail.task.description}</p><p>{detail.task.instructions}</p>
-            <hr /><h3>Krótka teoria</h3><p>{detail.task.theory || "Brak teorii."}</p></section>
+          <section className="admin-card publication-panel"><h2>Podgląd zadania</h2><p className="muted">Dokładnie tak zobaczą je uczniowie</p><TaskMarkdown>{detail.task.description}</TaskMarkdown><TaskMarkdown>{detail.task.instructions || ""}</TaskMarkdown>
+            <hr /><h3>Krótka teoria</h3><TaskMarkdown>{detail.task.theory || "Brak teorii."}</TaskMarkdown></section>
           <section className="admin-card publication-panel publication-code"><h2>Kod startowy</h2><Suspense fallback={<p role="status">Ładowanie edytora kodu…</p>}><PythonCodeEditor value={detail.task.starter_code ?? ""} onChange={() => {}} readOnly height={280} ariaLabel="Kod startowy zadania — tylko do odczytu" /></Suspense></section>
           <TaskTests readOnly hideActions providedTests={detail.tests} />
           <section className="admin-card publication-panel"><h2>Podpowiedzi</h2><p className="muted">{detail.hints.length} podpowiedzi · rosnący poziom szczegółowości</p>
