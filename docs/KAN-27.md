@@ -20,7 +20,11 @@
 
 ## Model i konfiguracja
 
-`TaskTest`: `id`, `task_id` (FK CASCADE, wymagany), `name`, `test_type`, `config`, `is_hidden`, `position`, `created_at`, `updated_at`. Pozycje zaczynają się od 1; serwer nadaje pozycję przy dodaniu i normalizuje po usunięciu. Typ jest ograniczony do INPUT_OUTPUT, FUNCTION, STRUCTURAL. Indeks na `task_id` służy do odczytu testów zadania.
+`TaskTest`: `id`, `task_id` (FK CASCADE, wymagany), `name`, `test_type`, `config`, `is_hidden`, `position`. Pozycje zaczynają się od 1; serwer nadaje pozycję przy dodaniu i normalizuje po usunięciu. Obsługiwane typy to INPUT_OUTPUT, OUTPUT_CONTAINS, OUTPUT_REGEX, OUTPUT_NUMBER, FUNCTION, STRUCTURAL i OBJECT. Indeks na `task_id` służy do odczytu testów zadania.
+
+Zmiany testów aktualizują `Task.updated_at` i unieważniają aktualność wcześniejszego
+sprawdzenia draftu. Kolejność wynika z `position`. Migrację upraszczającą model opisuje
+[0025](migrations/0025.md); aktualny [diagram klas](task-assignment-model.md) obejmuje również testy i podpowiedzi.
 
 `config` jest JSONB z określonym schematem, a nie tekstem:
 

@@ -16,7 +16,7 @@ it("sorts through the real keyboard sensor only from the grip and saves one reor
     const top = index * 100;
     return { x: 0, y: top, top, bottom: top + 80, left: 0, right: 500, width: 500, height: 80, toJSON: () => ({}) };
   });
-  const items: TaskHint[] = [1, 2].map(id => ({ id, task_id: 7, position: id, title: `Hint ${id}`, content: "Think", created_at: "", updated_at: "" }));
+  const items: TaskHint[] = [1, 2].map(id => ({ id, task_id: 7, position: id, title: `Hint ${id}`, content: "Think" }));
   vi.mocked(hintRequest).mockResolvedValue(items);
   render(<TaskHints taskId="7" readOnly={false} />);
   const grip = await screen.findByRole("button", { name: "Przenieś podpowiedź Hint 1" });

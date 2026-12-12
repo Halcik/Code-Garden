@@ -21,7 +21,7 @@ vi.mock("@dnd-kit/sortable", async importOriginal => ({
 vi.mock("../../auth/AuthProvider", () => ({ useAuth: () => ({ retrySession: harness.retrySession }) }));
 vi.mock("./EditorIcon", () => ({ default: () => <span /> }));
 afterEach(() => { cleanup(); vi.restoreAllMocks(); vi.clearAllMocks(); vi.mocked(testRequest).mockReset(); });
-const item = (id: number, overrides: Partial<TaskTest> = {}): TaskTest => ({ id, task_id: 7, position: id, name: `Test ${id}`, test_type: "INPUT_OUTPUT", config: { input_data: "", expected_output: "5\n" }, is_hidden: false, created_at: "", updated_at: "", ...overrides });
+const item = (id: number, overrides: Partial<TaskTest> = {}): TaskTest => ({ id, task_id: 7, position: id, name: `Test ${id}`, test_type: "INPUT_OUTPUT", config: { input_data: "", expected_output: "5\n" }, is_hidden: false, ...overrides });
 function deferred<T>() { let resolve!: (value: T) => void; let reject!: (reason: unknown) => void; const promise = new Promise<T>((yes, no) => { resolve = yes; reject = no; }); return { promise, resolve, reject }; }
 const change = (label: string, value: string) => fireEvent.change(screen.getByLabelText(label), { target: { value } });
 
@@ -111,7 +111,7 @@ it("validates function JSON and saves parsed arguments and hidden visibility", a
   }));
 });
 it("shows archived tests and disables all mutations", async () => {
-  vi.mocked(testRequest).mockResolvedValue([{ id: 1, task_id: 7, position: 1, name: "Example", test_type: "STRUCTURAL", config: { rule_type: "USES_FOR" }, is_hidden: false, created_at: "", updated_at: "" }]);
+  vi.mocked(testRequest).mockResolvedValue([{ id: 1, task_id: 7, position: 1, name: "Example", test_type: "STRUCTURAL", config: { rule_type: "USES_FOR" }, is_hidden: false }]);
   render(<TaskTests taskId="7" readOnly />);
   await screen.findByText("Example");
   for (const label of ["Dodaj przypadek testowy", "Edytuj", "Usuń", "Przenieś test Example"]) {

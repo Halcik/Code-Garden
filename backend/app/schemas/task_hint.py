@@ -1,4 +1,3 @@
-from datetime import datetime
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 
@@ -25,8 +24,6 @@ class TaskHintResponse(TaskHintWrite):
     id: int
     task_id: int
     position: int
-    created_at: datetime
-    updated_at: datetime
 
 
 class TaskHintReorder(BaseModel):

@@ -1,4 +1,3 @@
-from datetime import datetime
 import keyword
 import math
 import re
@@ -191,8 +190,6 @@ class TaskTestResponse(TaskTestWrite):
     id: int
     task_id: int
     position: int
-    created_at: datetime
-    updated_at: datetime
 
 
 class TaskTestReorder(BaseModel):

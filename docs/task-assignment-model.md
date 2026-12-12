@@ -26,6 +26,27 @@ nieprzejętych oddań z katalogu i aktywnych źródeł przypisań pozostaje bez 
 
 ```mermaid
 classDiagram
+    class Task {
+        int id
+        datetime created_at
+        datetime updated_at
+    }
+    class TaskTest {
+        int id
+        int task_id
+        string name
+        string test_type
+        jsonb config
+        bool is_hidden
+        int position
+    }
+    class TaskHint {
+        int id
+        int task_id
+        string title
+        string content
+        int position
+    }
     class TaskAssignment {
         int id
         int task_id
@@ -37,6 +58,8 @@ classDiagram
     }
     StudentGroup "0..1" --> "0..*" TaskAssignment : group_id CASCADE
     Task "1" --> "0..*" TaskAssignment : task_id CASCADE
+    Task "1" --> "0..*" TaskTest : task_id CASCADE
+    Task "1" --> "0..*" TaskHint : task_id CASCADE
     User "1" --> "0..*" TaskAssignment : student_id CASCADE
     User "1" --> "0..*" TaskAssignment : assigned_by_teacher_id RESTRICT
     Task "1" --> "0..*" SolutionDraft : RESTRICT
@@ -53,3 +76,10 @@ classDiagram
 
 Wynik testu należy dokładnie do jednego draftu albo oddania. Historyczne definicje
 testów i identyfikatory podpowiedzi oddań nie wymagają istnienia ich bieżących definicji.
+
+Testy i podpowiedzi są porządkowane po `position` (przy remisie po `id`).
+Każda operacja dodania, edycji, usunięcia i zmiany kolejności aktualizuje `Task.updated_at`
+oraz unieważnia aktualność sprawdzenia draftu. Token `(Task.updated_at, publication_round)`
+nadal chroni przed zapisaniem wyników wykonywania rozpoczętego przed zmianą zadania.
+`Task.created_at` i daty historii wykorzystania podpowiedzi, oddań oraz ocen pozostają zachowane.
+[Migracja 0025](migrations/0025.md) upraszcza wyłącznie rekordy definicji testów i podpowiedzi.

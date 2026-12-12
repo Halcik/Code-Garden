@@ -7,7 +7,7 @@ vi.mock("../../api/taskHints", () => ({ hintRequest: vi.fn() }));
 vi.mock("../../auth/AuthProvider", () => ({ useAuth: () => ({ retrySession: vi.fn() }) }));
 vi.mock("./EditorIcon", () => ({ default: () => <span /> }));
 afterEach(() => { cleanup(); vi.restoreAllMocks(); vi.mocked(hintRequest).mockReset(); });
-const item = (id: number): TaskHint => ({ id, task_id: 7, position: id, title: `Hint ${id}`, content: `Content ${id}`, created_at: "", updated_at: "" });
+const item = (id: number): TaskHint => ({ id, task_id: 7, position: id, title: `Hint ${id}`, content: `Content ${id}` });
 const change = (label: string, value: string) => fireEvent.change(screen.getByLabelText(label), { target: { value } });
 async function open(items: TaskHint[] = []) {
   vi.mocked(hintRequest).mockResolvedValue(items);
