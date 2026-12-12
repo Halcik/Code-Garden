@@ -1,3 +1,4 @@
+import Notice from "../Notice";
 import DeadlinePicker from "./DeadlinePicker";
 import { useEffect, useRef, useState } from "react";
 import type { Group } from "../../api/groups";
@@ -73,8 +74,9 @@ export default function GroupAssignmentDialog({ group, onClose, onAssigned }: { 
     </>}
     <DeadlinePicker label="Termin wykonania (opcjonalny)" disabled={pending} value={deadline} onChange={setDeadline} />
     <p className="group-form-note">Zadanie otrzymają aktualni członkowie grupy. Istniejące przypisania zostaną pominięte; osoby dołączające później nie otrzymają go automatycznie.</p>
-    {error && <div role="alert"><p>{error}</p><button type="button" className="admin-text-button" disabled={pending} onClick={() => setAttempt(value => value + 1)}>Odśwież zadania</button></div>}
-    {success && <p className="task-save-success" role="status">{success}</p>}
+    {error && <Notice variant="error"><p>{error}</p><button type="button" className="admin-text-button" disabled={pending} onClick={() => setAttempt(value => value + 1)}>Odśwież zadania</button></Notice>}
+    {pending && <Notice variant="saving">Przypisywanie zadania…</Notice>}
+    {!pending && success && <Notice variant="success">{success}</Notice>}
     <div className="group-actions group-assignment-footer"><button type="button" className="admin-button" disabled={pending} onClick={onClose}>Zamknij</button>
       <button type="button" className="admin-button primary" disabled={pending || loading || !selected} onClick={assign}>{pending ? "Przypisywanie…" : "Przypisz grupie"}</button></div>
   </GroupDialog>;

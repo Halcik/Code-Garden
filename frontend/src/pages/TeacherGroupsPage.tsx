@@ -1,3 +1,4 @@
+import Notice from "../components/Notice";
 import { useEffect, useRef, useState } from "react";
 import type { FormEvent } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
@@ -53,7 +54,8 @@ function GroupForm({ group, onSave, onCancel, onError }: {
         </div>
       </fieldset>
       <p className="group-form-note">Ustawienia motywacyjne zostaną zapisane dla grupy. Funkcje osiągnięć i serii nauki będą dostępne w kolejnych etapach.</p>
-      {error && <p role="alert">{error}</p>}
+      {pending && <Notice variant="saving">Zapisywanie grupy…</Notice>}
+      {error && <Notice variant="error">{error}</Notice>}
       <div className="group-actions"><button type="button" className="admin-button" disabled={pending} onClick={onCancel}>Anuluj</button>
         <button className="admin-button primary" disabled={pending || !name.trim()}>{pending ? "Zapisywanie…" : group ? "Zapisz zmiany" : "Utwórz grupę"}</button></div>
     </form>
@@ -139,7 +141,7 @@ export default function TeacherGroupsPage() {
         <img src={plusIcon} alt="" width={15} height={15} />Utwórz grupę</button>}
       {groupId && <Link className="admin-button" to="/teacher/groups">Wszystkie grupy</Link>}
     </div>}
-    {feedback && <p className="task-save-success" role="status">{feedback}</p>}
+    {feedback && <Notice variant="success">{feedback}</Notice>}
     {!groupId && <section className="teacher-metrics" aria-label="Statystyki grup">
       {[
         { title: "Aktywne grupy", value: loading || error ? "—" : groups.length, note: "Twoje grupy", icon: "users" },
@@ -158,8 +160,8 @@ export default function TeacherGroupsPage() {
       {search && <button className="admin-button" onClick={() => setSearch("")}>Wyczyść wyszukiwanie</button>}
     </div>}
     {loading && <p className="admin-state" role="status">Ładowanie grup…</p>}
-    {error && <div className="admin-card admin-state" role="alert"><p>{error}</p>
-      <button className="admin-button" disabled={pending} onClick={() => setRevision(value => value + 1)}>Spróbuj ponownie</button></div>}
+    {error && <Notice variant="error"><p>{error}</p>
+      <button className="admin-button" disabled={pending} onClick={() => setRevision(value => value + 1)}>Spróbuj ponownie</button></Notice>}
     {!loading && (!error || group) && <div className="group-columns">
       <section className="group-list" aria-label={groupId ? "Szczegóły grupy" : "Lista grup"}>
         {groupId && group ? <>

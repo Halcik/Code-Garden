@@ -13,7 +13,7 @@
 .submission-feedback .submission-review-form { gap: 16px; }
 .submission-feedback textarea { min-height: 110px; font-size: 13px; line-height: 1.5; }
 .submission-feedback-footer { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px; }
-.submission-feedback-footer > p { flex: 1; }
+.submission-feedback-footer > .app-notice { flex: 1 1 220px; }
 .submission-feedback-footer .admin-button { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 36px; padding: 8px 12px; font-weight: 600; }
 .teacher-layout .submission-return-button { background: var(--color-error-surface); border-color: var(--color-error); color: var(--color-error); }
 .submission-return-icon { width: 15px; height: 15px; flex-shrink: 0; background: currentColor; mask-repeat: no-repeat; mask-position: center; mask-size: contain; }

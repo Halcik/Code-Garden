@@ -1,3 +1,4 @@
+import Notice from "./Notice";
 import { useEffect, useState } from "react";
 import { listStudentTasks } from "../api/studentTasks";
 import type { CatalogFilters, StudentTaskList } from "../api/studentTasks";
@@ -34,7 +35,7 @@ export default function StudentAssignedTasks({ filters, onOverdueCountChange }: 
   return <section className="student-assigned-section" aria-label="Przypisane zadania" aria-busy={loading}>
     <div className="student-section-heading"><div><h2>Zadania przypisane przez nauczyciela</h2></div></div>
     {loading ? <p className="admin-card admin-state" role="status">Ładowanie przypisanych zadań…</p>
-      : error ? <div className="admin-card admin-state" role="alert"><p>{error}</p><button className="admin-button" onClick={() => setAttempt(value => value + 1)}>Odśwież przypisane zadania</button></div>
+      : error ? <Notice variant="error"><p>{error}</p><button className="admin-button" onClick={() => setAttempt(value => value + 1)}>Odśwież przypisane zadania</button></Notice>
       : !data?.items.length ? <div className="admin-card student-assigned-empty"><span className="student-topic-icon" aria-hidden="true"><span style={{ maskImage: `url("${clipboardIcon}")` }} /></span><div><h3>{filters.overdue === "true" ? "Brak zadań po terminie" : "Brak przypisanych zadań"}</h3><p>Możesz ćwiczyć samodzielnie, wybierając zadania z katalogu poniżej.</p></div></div>
       : <><div className="student-task-grid">{data.items.map(task => <StudentTaskCard key={task.id} task={task} />)}</div>
         <nav className="admin-pagination student-pagination" aria-label="Strony przypisanych zadań">

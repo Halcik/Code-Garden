@@ -115,6 +115,17 @@ it("requires saving a new task before opening assignments", () => {
   expect((screen.getByRole("button", { name: "Przypisz zadanie" }) as HTMLButtonElement).disabled).toBe(true);
 });
 
+it("shows original attribution and requires saving changes before copying", async () => {
+  vi.mocked(apiFetch).mockImplementation(async () => Response.json({ ...task, source_task_id: 3,
+    source_author_id: 99, source_author_login: "PierwotnyAutor" }));
+  open(true); await screen.findByLabelText("Tytuł");
+  expect(screen.getByText("Adaptacja zadania #3. Pierwotny autor: PierwotnyAutor.")).toBeTruthy();
+  expect((screen.getByRole("button", { name: "Utwórz kopię" }) as HTMLButtonElement).disabled).toBe(false);
+  fireEvent.change(screen.getByLabelText("Treść zadania"), { target: { value: "Niezapisane zmiany" } });
+  const copy = screen.getByRole("button", { name: "Utwórz kopię" }) as HTMLButtonElement;
+  expect(copy.disabled).toBe(true); expect(copy.title).toContain("Najpierw zapisz zmiany");
+});
+
 it.each([false, true])("previews unsaved form content and returns to editing without a request (edit=%s)", async editing => {
   open(editing);
   if (editing) await screen.findByLabelText("Tytuł");
@@ -227,7 +238,7 @@ it("loads an existing task and patches only changes including clearing time", as
   fireEvent.change(screen.getByLabelText("Tytuł"), { target: { value: "Nowy tytuł" } });
   fireEvent.change(screen.getByLabelText("Przewidywany czas (minuty)"), { target: { value: "" } });
   fireEvent.click(screen.getByRole("button", { name: "Zapisz zmiany" }));
-  expect((await screen.findByRole("status")).textContent).toContain("Zmiany zostały zapisane");
+  expect((await screen.findByText("Zmiany zostały zapisane.")).closest("[role=status]")).toBeTruthy();
   expect(JSON.parse(vi.mocked(apiFetch).mock.calls[1][1]!.body as string)).toEqual({ title: "Nowy tytuł", estimated_time_minutes: null });
 });
 it("blocks duplicate submissions and allows retry after save error", async () => {
@@ -334,7 +345,7 @@ it.each(["light", "dark"])("loads and saves learning content and exact Python wh
   fireEvent.change(screen.getByLabelText("Treść zadania"), { target: { value: "New instructions" } });
   fireEvent.change(editor, { target: { value: code + "# end\n" } });
   fireEvent.click(screen.getByRole("button", { name: "Zapisz zmiany" }));
-  await screen.findByText("Zmiany zostały zapisane.", { selector: "[role=status]" });
+  await screen.findByText("Zmiany zostały zapisane.", { selector: "[role=status] .app-notice__content" });
   expect(JSON.parse(vi.mocked(apiFetch).mock.calls[1][1]!.body as string)).toEqual({
     theory: "New theory", instructions: "New instructions", starter_code: code + "# end\n",
   });
@@ -411,7 +422,7 @@ it("locks content while saving and preserves it after a failed PATCH for retry",
   expect(editor.value).toBe("    pass\n");
   expect((screen.getByLabelText("Treść zadania") as HTMLTextAreaElement).value).toBe("New instructions");
   fireEvent.click(screen.getByRole("button", { name: "Zapisz zmiany" }));
-  await screen.findByText("Zmiany zostały zapisane.", { selector: "[role=status]" });
+  await screen.findByText("Zmiany zostały zapisane.", { selector: "[role=status] .app-notice__content" });
   expect(vi.mocked(apiFetch).mock.calls[2][1]?.body).toBe(vi.mocked(apiFetch).mock.calls[1][1]?.body);
   expect(JSON.parse(vi.mocked(apiFetch).mock.calls[2][1]!.body as string)).toEqual({
     description: "New summary", theory: "New theory", instructions: "New instructions", starter_code: "    pass\n",

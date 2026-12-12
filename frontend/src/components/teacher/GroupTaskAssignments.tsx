@@ -1,3 +1,4 @@
+import Notice from "../Notice";
 import DeadlinePicker from "./DeadlinePicker";
 import { useEffect, useRef, useState } from "react";
 import { DIFFICULTIES } from "../../api/tasks";
@@ -64,8 +65,8 @@ export default function GroupTaskAssignments({ groupId, revision, onAssign, onCh
   return <section className="admin-card group-students" aria-label="Zadania przypisane grupie">
     <div className="group-students-heading"><div><h2>Przypisane zadania</h2><p className="muted">Zadania przypisane tej grupie</p></div>
       <button className="admin-button primary" onClick={onAssign} disabled={pending}>Dodaj zadanie</button></div>
-    {feedback && <p className="task-save-success group-task-feedback" role="status">{feedback}</p>}
-    {error && !removing && !editing && <div className="admin-state" role="alert"><p>{error}</p><button className="admin-button" onClick={() => setAttempt(value => value + 1)}>Spróbuj ponownie</button></div>}
+    {feedback && <Notice variant="success">{feedback}</Notice>}
+    {error && !removing && !editing && <Notice variant="error"><p>{error}</p><button className="admin-button" onClick={() => setAttempt(value => value + 1)}>Spróbuj ponownie</button></Notice>}
     {loading ? <p className="admin-state" role="status">Ładowanie przypisanych zadań…</p> : !error && !items.length ? <p className="admin-state">Nie przypisano jeszcze zadań tej grupie.</p> : <div className="group-assigned-task-list">
       {items.map(item => <article className="group-assigned-task" key={item.task_id}>
         <span className="group-icon" aria-hidden="true" /><div className="group-assignment-task-copy"><h3>{item.title}</h3>
@@ -86,11 +87,12 @@ export default function GroupTaskAssignments({ groupId, revision, onAssign, onCh
       <h2 id="edit-group-deadline-heading">Edytuj termin zadania dla grupy</h2>
       <p>{editing.title}</p>
       <p>Zmiana obejmie wszystkie przypisania z tej grupy, także byłych członków. Pozostałe źródła przypisania zachowają swoje terminy.</p>
-      {editing.deadlines_differ && <p>Uczniowie mają różne terminy. Zapis zastąpi je jednym wybranym terminem.</p>}
+      {editing.deadlines_differ && <Notice variant="warning">Uczniowie mają różne terminy. Zapis zastąpi je jednym wybranym terminem.</Notice>}
       <label className="group-deadline-checkbox"><input type="checkbox" checked={noDeadline} disabled={pending} onChange={event => setNoDeadline(event.target.checked)} />Bez terminu (usuń termin)</label>
       <DeadlinePicker label="Termin wykonania" disabled={pending || noDeadline} value={deadline} onChange={setDeadline} />
       <p>{noDeadline ? "Zapis usunie termin z przypisań tej grupy." : "Wybierz datę i godzinę. Aby usunąć termin, zaznacz „Bez terminu”."}</p>
-      {error && <p role="alert">{error}</p>}
+      {pending && <Notice variant="saving">Zapisywanie terminu…</Notice>}
+      {error && <Notice variant="error">{error}</Notice>}
       <div className="group-actions">
         <button className="admin-button" disabled={pending} onClick={() => { setEditing(null); setError(""); }}>Anuluj</button>
         <button className="admin-button primary" disabled={pending || (!noDeadline && !deadline)} onClick={saveDeadline}>{pending ? "Zapisywanie…" : "Zapisz termin"}</button>
@@ -99,8 +101,9 @@ export default function GroupTaskAssignments({ groupId, revision, onAssign, onCh
     {removing && <GroupDialog labelledBy="remove-assignment-heading" onCancel={() => { if (!pending) { setRemoving(null); setError(""); } }}>
       <h2 id="remove-assignment-heading">Usuń przypisanie zadania</h2>
       <p>Cofnąć przypisanie zadania „{removing.title}” utworzone dla tej grupy?</p>
+      {pending && <Notice variant="saving">Wycofywanie przypisania…</Notice>}
       <p>Dotyczy także uczniów, którzy opuścili grupę. Przypisania bezpośrednie i utworzone dla innych grup oraz zapisane rozwiązania pozostaną zachowane.</p>
-      {error && <p role="alert">{error}</p>}
+      {error && <Notice variant="error">{error}</Notice>}
       <div className="group-actions"><button className="admin-button" disabled={pending} onClick={() => { setRemoving(null); setError(""); }}>Anuluj</button>
         <button className="admin-button primary" disabled={pending} onClick={remove}>{pending ? "Usuwanie…" : "Potwierdź usunięcie przypisania"}</button></div>
     </GroupDialog>}

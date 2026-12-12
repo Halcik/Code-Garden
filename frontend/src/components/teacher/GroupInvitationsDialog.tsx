@@ -1,3 +1,4 @@
+import Notice from "../Notice";
 import { useEffect, useRef, useState } from "react";
 import type { FormEvent } from "react";
 import { cancelGroupInvitation, inviteStudent, listGroupInvitations, searchGroupStudents } from "../../api/groupInvitations";
@@ -75,8 +76,9 @@ export default function GroupInvitationsDialog({ group, onClose, onChanged }: {
       {results.map(student => <label key={student.id}><input type="radio" name="invited-student" value={student.login} checked={selected === student.login} disabled={saving} onChange={() => setSelected(student.login)} />{student.login}</label>)}
       {!!results.length && <button className="admin-button primary" disabled={!selected || saving} onClick={send}>{saving ? "Wysyłanie…" : "Wyślij zaproszenie"}</button>}
     </div>}
-    {error && <div role="alert"><p>{error}</p><button className="admin-text-button" disabled={saving} onClick={() => setAttempt(value => value + 1)}>Odśwież zaproszenia</button></div>}
-    {feedback && <p role="status" className="task-save-success">{feedback}</p>}
+    {error && <Notice variant="error"><p>{error}</p><button className="admin-text-button" disabled={saving} onClick={() => setAttempt(value => value + 1)}>Odśwież zaproszenia</button></Notice>}
+    {saving && <Notice variant="saving">Zapisywanie zaproszeń…</Notice>}
+    {!saving && feedback && <Notice variant="success">{feedback}</Notice>}
     <section className="group-pending-invitations" aria-label="Oczekujące zaproszenia"><h3>Oczekujące zaproszenia</h3>
       {loading ? <p role="status">Ładowanie zaproszeń…</p> : !invitations.length ? <p className="muted">Brak oczekujących zaproszeń.</p> : invitations.map(item => <div key={item.id}><span>{item.student_login}</span>
         <button className="admin-text-button" disabled={saving} onClick={() => cancel(item.id)} aria-label={`Anuluj zaproszenie ${item.student_login}`}>Anuluj zaproszenie</button></div>)}

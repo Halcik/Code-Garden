@@ -1,3 +1,4 @@
+import Notice from "./Notice";
 import { lazy, Suspense } from "react";
 import type { ReactNode } from "react";
 import { Link } from "react-router-dom";
@@ -50,8 +51,9 @@ export default function StudentTaskView({ task, studentCode, setStudentCode, hin
       <section className="student-coding-area" aria-label="Kod ucznia">
         <div className="student-code-panel">
           <div className="student-code-toolbar"><div><span className="student-detail-icon" data-icon="file" aria-hidden="true" /><span>solution.py</span><span className="student-code-language">Python</span></div><span>Twój kod</span></div>
-          {ready ? <Suspense fallback={<p className="admin-state" role="status">Ładowanie edytora kodu…</p>}><PythonCodeEditor value={studentCode} onChange={setStudentCode} readOnly={!ready || preview} height={360} ariaLabel={codeLabel} /></Suspense> : <p role="status">{draftStatus}</p>}
+          {ready ? <Suspense fallback={<p className="admin-state" role="status">Ładowanie edytora kodu…</p>}><PythonCodeEditor value={studentCode} onChange={setStudentCode} readOnly={!ready || preview} height={360} ariaLabel={codeLabel} /></Suspense> : <Notice variant={draftStatus.startsWith("Nie udało się") ? "error" : "info"}>{draftStatus}</Notice>}
         </div>
+        {ready && !preview && <Notice variant={draftStatus.startsWith("Nie udało się") ? "error" : draftStatus.startsWith("Zapisywanie") ? "saving" : draftStatus === "Niezapisane zmiany" ? "warning" : "success"}>{draftStatus}</Notice>}
         <div className="student-run-controls">
           <section className="admin-card student-input-card" aria-label="Dane wejściowe"><label htmlFor="student-stdin">Dane wejściowe</label><textarea id="student-stdin" value={stdin} readOnly={preview} onChange={event => onStdinChange?.(event.target.value)} placeholder="Tutaj podasz dane wejściowe programu" /></section>
           <div className="student-execution-actions">
@@ -59,11 +61,11 @@ export default function StudentTaskView({ task, studentCode, setStudentCode, hin
             <button className="admin-button primary" disabled={checking || submitting || !ready || preview} onClick={onCheck}>{checking ? "Sprawdzanie…" : "Sprawdź rozwiązanie"}</button>
           </div>
         </div>
-        {runError && <p role="alert" className="error-message">{runError}</p>}
+        {runError && <Notice variant="error">{runError}</Notice>}
         <section className="student-output-panel" aria-labelledby="student-output-title" aria-busy={running}>
           <header className="student-output-header"><h2 id="student-output-title" aria-label="Wynik uruchomienia">Wynik</h2>{result && <ExecutionSummary result={result} />}</header>
           <div className="student-output-content" aria-live="polite">
-            {result ? <ExecutionResult result={result} /> : <p className="student-placeholder-copy">{running ? "Oczekiwanie na wynik…" : runError ? "Możesz ponownie uruchomić kod." : "Uruchom kod, aby zobaczyć wynik programu."}</p>}
+            {result ? <ExecutionResult result={result} /> : running ? <Notice variant="saving">Oczekiwanie na wynik…</Notice> : <p className="student-placeholder-copy">{runError ? "Możesz ponownie uruchomić kod." : "Uruchom kod, aby zobaczyć wynik programu."}</p>}
           </div>
         </section>
         <section className="admin-card student-material-card solution-check-card" aria-labelledby="student-tests-title" aria-busy={checking}>
@@ -71,9 +73,9 @@ export default function StudentTaskView({ task, studentCode, setStudentCode, hin
             <div><h2 id="student-tests-title">Testy automatyczne</h2><p>{checking ? "Trwa sprawdzanie rozwiązania" : checkResult ? "Wynik ostatniego sprawdzenia" : "Sprawdź kod na testach zadania"}</p></div>
             {checkResult && <SolutionCheckSummary result={checkResult} />}
           </header>
-          {checkResult && checkIsStale && <p role="status">Kod został zmieniony od ostatniego sprawdzenia.</p>}
-          {checkError && <p role="alert" className="error-message">{checkError}</p>}
-          <div aria-live="polite">{checking ? <p role="status">Oczekiwanie na wyniki testów…</p> : checkResult ? <SolutionCheckResult result={checkResult} /> : <p className="student-placeholder-copy">Sprawdź rozwiązanie, aby zobaczyć wyniki testów.</p>}</div>
+          {checkResult && checkIsStale && <Notice variant="warning">Kod został zmieniony od ostatniego sprawdzenia.</Notice>}
+          {checkError && <Notice variant="error">{checkError}</Notice>}
+          <div aria-live="polite">{checking ? <Notice variant="saving">Oczekiwanie na wyniki testów…</Notice> : checkResult ? <SolutionCheckResult result={checkResult} /> : <p className="student-placeholder-copy">Sprawdź rozwiązanie, aby zobaczyć wyniki testów.</p>}</div>
           {!latest && <footer className="solution-check-footer">
             <p>{checkResult?.total ? "Kliknij publiczny test, aby zobaczyć szczegóły." : "Testy zadania działają niezależnie od Twoich danych stdin."}</p>
           </footer>}

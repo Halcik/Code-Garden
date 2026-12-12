@@ -105,7 +105,7 @@
 .group-assigned-task h3 { margin: 0; font-size: 14px; color: var(--color-text); overflow-wrap: anywhere; }
 .group-assigned-task p { margin: 0; font-size: 12px; color: var(--color-text-secondary); }
 .group-assigned-task .admin-text-button { flex-shrink: 0; }
-.group-task-feedback { margin: 0 20px 16px; }
+.group-students > .app-notice.app-notice { margin: 0 20px 16px; width: calc(100% - 40px); }
 @media (max-width: 600px) { .group-assigned-task { flex-wrap: wrap; } .group-assigned-task > .admin-text-button { margin-left: auto; } }
 .group-assignment-dialog { width: min(620px, calc(100vw - 32px)); }
 .group-assignment-dialog .group-form-heading p { margin-top: 6px; color: var(--color-text-secondary); font-size: 13px; }

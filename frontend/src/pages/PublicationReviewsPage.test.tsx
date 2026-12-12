@@ -30,8 +30,25 @@ function mount(detail = false, admin = false) {
   render(<MemoryRouter initialEntries={[base + (detail ? "/7" : "")]}><Routes>
     <Route path={base} element={<PublicationReviewsPage admin={admin} />} />
     <Route path={`${base}/:taskId`} element={<PublicationReviewsPage admin={admin} />} />
+    <Route path="/teacher/tasks/:taskId/edit" element={<p>Edycja utworzonej kopii</p>} />
   </Routes></MemoryRouter>);
 }
+
+it("copies a public catalogue task and opens the new draft editor", async () => {
+  current = { ...task, status: "PUBLISHED" };
+  const original = vi.mocked(apiFetch).getMockImplementation()!;
+  vi.mocked(apiFetch).mockImplementation((path, options) => path.endsWith("/copy")
+    ? Promise.resolve(Response.json({ ...task, id: 81, status: "DRAFT", author_id: 2 }, { status: 201 })) : original(path, options));
+  mount(true);
+  fireEvent.click(await screen.findByRole("button", { name: "Utwórz kopię" }));
+  expect(await screen.findByText("Edycja utworzonej kopii")).toBeTruthy();
+  expect(vi.mocked(apiFetch).mock.calls.find(([path]) => path.endsWith("/copy"))?.[0]).toBe("/teacher/tasks/7/copy");
+});
+
+it("does not offer copying a foreign nonpublic task visible for publication review", async () => {
+  mount(true); await screen.findByText("Wypisz słownik");
+  expect(screen.queryByRole("button", { name: "Utwórz kopię" })).toBeNull();
+});
 it("loads the teacher queue, filters it and opens the read-only task", async () => {
   mount(); await screen.findByText("Częstotliwość słów");
   fireEvent.change(screen.getByRole("searchbox", { name: "Szukaj zadania" }), { target: { value: "słowa" } });

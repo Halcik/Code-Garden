@@ -1,3 +1,4 @@
+import Notice from "../Notice";
 import { useEffect, useRef, useState } from "react";
 import { listGroupMembers, removeGroupMember } from "../../api/groupInvitations";
 import type { StudentIdentity } from "../../api/groupInvitations";
@@ -44,7 +45,7 @@ export default function GroupMembers({ group, onInvite, onChanged }: { group: Gr
         <button className="admin-button group-detail-secondary" onClick={onInvite}><span className="group-detail-icon invite" aria-hidden="true" />Zaproś</button></div>
     </div>
     {showSearch && <div className="admin-filters"><label>Szukaj członka grupy<input ref={input} type="search" value={search} onChange={event => setSearch(event.target.value)} /></label></div>}
-    {error && !removing && <div className="admin-state" role="alert"><p>{error}</p><button className="admin-button" onClick={() => setAttempt(value => value + 1)}>Spróbuj ponownie</button></div>}
+    {error && !removing && <Notice variant="error"><p>{error}</p><button className="admin-button" onClick={() => setAttempt(value => value + 1)}>Spróbuj ponownie</button></Notice>}
     <div className="users-table-scroll"><table className="users-table group-students-table" aria-label="Uczniowie grupy">
       <thead><tr>{["Uczeń", "Ukończone", "Najnowsze zadanie", "Status", "Ostatnia aktywność", "Akcje"].map(column => <th key={column} scope="col">{column}</th>)}</tr></thead>
       <tbody>{loading ? <tr><td colSpan={6} className="group-students-empty" role="status">Ładowanie uczniów…</td></tr>
@@ -53,7 +54,8 @@ export default function GroupMembers({ group, onInvite, onChanged }: { group: Gr
     </table></div>
     {removing && <GroupDialog labelledBy="remove-member-heading" onCancel={() => { if (!lock.current) setRemoving(null); }}>
       <h2 id="remove-member-heading">Usuń ucznia z grupy</h2><p>Czy usunąć ucznia {removing.login} z grupy? Konto ucznia pozostanie bez zmian.</p>
-      {error && <p role="alert">{error}</p>}
+      {pending && <Notice variant="saving">Usuwanie ucznia z grupy…</Notice>}
+      {error && <Notice variant="error">{error}</Notice>}
       <div className="group-actions"><button className="admin-button" autoFocus disabled={pending} onClick={() => setRemoving(null)}>Anuluj</button>
         <button className="admin-button submission-return-button" disabled={pending} onClick={remove}>{pending ? "Usuwanie…" : "Usuń ucznia"}</button></div>
     </GroupDialog>}

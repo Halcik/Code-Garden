@@ -20,6 +20,11 @@ function response(path: string, total = 51, items = [task]) {
   const query = params(path);
   return Response.json({ items, total, limit: Number(query.get("limit")), offset: Number(query.get("offset")) });
 }
+function openActions(title = task.title) {
+  fireEvent.click(screen.getByRole("button", { name: `Więcej akcji: ${title}` }));
+  return screen.getByRole("group", { name: `Akcje zadania: ${title}` });
+}
+
 function listRequests() {
   return vi.mocked(apiFetch).mock.calls.map(([path]) => params(path)).filter(query => query.get("limit") === "25");
 }
@@ -37,6 +42,21 @@ beforeEach(() => {
   vi.mocked(apiFetch).mockImplementation(async path => response(path));
 });
 afterEach(() => { cleanup(); vi.useRealTimers(); });
+
+it.each([7, 8, 10])("copies own or public task %s into a new editor and offers no copy for private foreign tasks", async id => {
+  const rows: Task[] = [task, { ...task, id: 8, title: "Publiczne", author_id: 99, status: "PUBLISHED" },
+    { ...task, id: 9, title: "Cudze prywatne", author_id: 99, status: "READY", has_assignments: true },
+    { ...task, id: 10, title: "Archiwalne", is_archived: true }];
+  vi.mocked(apiFetch).mockImplementation(async (path, options) => options?.method === "POST"
+    ? Response.json({ ...task, id: 77, status: "DRAFT" }, { status: 201 }) : response(path, rows.length, rows));
+  renderPage(); await screen.findByRole("table");
+  expect(screen.queryByRole("button", { name: "Utwórz kopię: Cudze prywatne" })).toBeNull();
+  openActions(rows.find(row => row.id === id)!.title);
+  fireEvent.click(screen.getByRole("button", { name: `Utwórz kopię: ${rows.find(row => row.id === id)!.title}` }));
+  expect(await screen.findByText("Edycja zadania")).toBeTruthy();
+  expect(screen.getByLabelText("Adres").textContent).toBe("/teacher/tasks/77/edit");
+  expect(vi.mocked(apiFetch).mock.calls.filter(([, options]) => options?.method === "POST").map(([path]) => path)).toEqual([`/teacher/tasks/${id}/copy`]);
+});
 
 it("shows positive server totals on every task tab and omits zero counts", async () => {
   const counts = { ALL: 125, OWN: 40, ASSIGNED: 0, DRAFT: 2, PUBLIC: 90, IN_REVIEW: 3, ARCHIVED: 0 };
@@ -89,8 +109,9 @@ it("loads the public catalogue from the backend and allows assigning published t
   vi.mocked(apiFetch).mockImplementation(async path => response(path, 1, [{ ...task, status: "PUBLISHED", author_id: 99 }]));
   renderPage(); await screen.findByRole("table"); fireEvent.click(screen.getByRole("button", { name: "Publiczne" }));
   await waitFor(() => expect(listRequests().at(-1)?.get("view")).toBe("catalog"));
+  await screen.findByRole("table");
+  openActions();
   expect((screen.getByRole("button", { name: `Przypisz zadanie: ${task.title}` }) as HTMLButtonElement).disabled).toBe(false);
-  expect(screen.queryByRole("button", { name: `Więcej akcji: ${task.title}` })).toBeNull();
 });
 
 it("combines my tasks and public tasks, counts both and filters by ownership", async () => {
@@ -105,7 +126,7 @@ it("combines my tasks and public tasks, counts both and filters by ownership", a
   const publicLink = screen.getByRole("link", { name: publicTask.title });
   expect(publicLink.getAttribute("href")).toBe("/teacher/catalog/8");
   expect(screen.getByRole("link", { name: task.title }).getAttribute("href")).toBe("/teacher/tasks/7/edit");
-  expect(screen.queryByRole("button", { name: `Więcej akcji: ${publicTask.title}` })).toBeNull();
+  expect(screen.getByRole("button", { name: `Więcej akcji: ${publicTask.title}` })).toBeTruthy();
   const metric = within(screen.getByRole("region", { name: "Statystyki zadań" })).getByRole("heading", { name: "Wszystkie zadania" }).closest("article")!;
   expect(await within(metric).findByText("2")).toBeTruthy();
   expect(await within(metric).findByText("W tym moje: 1")).toBeTruthy();
@@ -121,15 +142,16 @@ it("combines my tasks and public tasks, counts both and filters by ownership", a
   expect(screen.getByRole("button", { name: "Moje zadania" }).getAttribute("aria-pressed")).toBe("false");
 });
 
-it("opens assignments from the new column between update and usage", async () => {
+it("opens assignments from the row action menu", async () => {
   vi.mocked(apiFetch).mockImplementation(async path => path === "/teacher/groups" || path.endsWith("/assignments") || path.startsWith("/teacher/assignment-students")
     ? Response.json([]) : response(path, 1, [{ ...task, status: "READY" }]));
   renderPage();
   const table = await screen.findByRole("table");
   const headings = within(table).getAllByRole("columnheader").map(heading => heading.textContent);
-  expect(headings.slice(4, 7)).toEqual(["Aktualizacja", "Przypisz", "Użycie"]);
+  expect(headings).toEqual(["Zadanie", "Temat i poziom", "Typ", "Stan", "Aktualizacja", "Akcje"]);
+  openActions();
   const button = screen.getByRole("button", { name: `Przypisz zadanie: ${task.title}` });
-  expect(button.className).toContain("teacher-open-link");
+  expect(button.closest(".teacher-action-menu")).toBeTruthy();
   fireEvent.click(button);
   expect(await screen.findByRole("dialog", { name: "Przypisz zadanie" })).toBeTruthy();
   expect(vi.mocked(apiFetch).mock.calls.some(([path]) => path === "/teacher/tasks/7/assignments")).toBe(true);
@@ -157,12 +179,14 @@ it.each([false, true])("manages direct and group sources of a withdrawn foreign 
   renderPage();
   await screen.findByRole("table");
   fireEvent.click(screen.getByRole("button", { name: "Przypisane" }));
+  await screen.findByRole("table");
+  openActions();
   const manage = await screen.findByRole("button", { name: `Zarządzaj przypisaniami: ${task.title}` });
   expect((manage as HTMLButtonElement).disabled).toBe(false);
   expect(screen.getByText("Tylko zarządzanie przypisaniami")).toBeTruthy();
   expect(screen.queryByRole("link", { name: task.title })).toBeNull();
   expect(screen.queryByRole("button", { name: "Przywróć" })).toBeNull();
-  expect(screen.queryByRole("button", { name: `Więcej akcji: ${task.title}` })).toBeNull();
+  expect(screen.getByRole("button", { name: `Więcej akcji: ${task.title}` }).getAttribute("aria-expanded")).toBe("true");
   fireEvent.click(manage);
   const dialog = within(await screen.findByRole("dialog", { name: "Przypisania zadania" }));
   await dialog.findByText("Bezpośrednio");
@@ -182,6 +206,7 @@ it.each([false, true])("manages direct and group sources of a withdrawn foreign 
 it.each([["DRAFT", false], ["READY", true]])("disables assigning a %s task archived=%s", async (status, archived) => {
   vi.mocked(apiFetch).mockImplementation(async path => response(path, 1, [{ ...task, status: status as Task["status"], is_archived: archived }]));
   renderPage(); await screen.findByRole("table");
+  openActions();
   expect((screen.getByRole("button", { name: `Przypisz zadanie: ${task.title}` }) as HTMLButtonElement).disabled).toBe(true);
 });
 
@@ -375,9 +400,10 @@ it("archives from the row menu and refreshes the list and metrics", async () => 
   expect(screen.queryByRole("button", { name: "Archiwizuj" })).toBeNull();
   fireEvent.click(screen.getByRole("button", { name: `Więcej akcji: ${task.title}` }));
   fireEvent.click(screen.getByRole("button", { name: "Archiwizuj" }));
-  await screen.findByRole("button", { name: "Przywróć" });
-  expect(screen.getByText("Tylko do odczytu")).toBeTruthy();
-  expect(screen.queryByRole("link", { name: `Otwórz zadanie: ${task.title}` })).toBeNull();
+  await screen.findByText("Tylko do odczytu");
+  openActions();
+  expect(screen.getByRole("button", { name: "Przywróć" })).toBeTruthy();
+  expect(screen.getByRole("link", { name: `Otwórz zadanie: ${task.title}` })).toBeTruthy();
   expect(apiFetch).toHaveBeenCalledWith("/teacher/tasks/7/archive", expect.objectContaining({ method: "PATCH" }));
   expect(screen.getByRole("button", { name: "Wszystkie" }).getAttribute("aria-pressed")).toBe("true");
   await screen.findByText("W tym moje: 1");
@@ -393,12 +419,15 @@ it("filters archives, restores and removes the row from archives, then shows it 
   renderPage(); await screen.findByRole("table");
   fireEvent.click(screen.getByRole("button", { name: "Zarchiwizowane" }));
   await waitFor(() => expect(listRequests().at(-1)?.get("archived")).toBe("true"));
-  fireEvent.click(await screen.findByRole("button", { name: "Przywróć" }));
+  await screen.findByRole("table");
+  openActions();
+  fireEvent.click(screen.getByRole("button", { name: "Przywróć" }));
   await screen.findByText("Brak pasujących zadań");
   expect(apiFetch).toHaveBeenCalledWith("/teacher/tasks/7/restore", expect.objectContaining({ method: "PATCH" }));
   fireEvent.click(screen.getByRole("button", { name: "Wszystkie" }));
   await screen.findByRole("table");
   expect(listRequests().at(-1)?.has("archived")).toBe(false);
+  openActions();
   expect(screen.getByRole("link", { name: `Otwórz zadanie: ${task.title}` })).toBeTruthy();
 });
 
@@ -413,7 +442,7 @@ it("blocks duplicate archive requests and preserves the row after failure for re
   expect(vi.mocked(apiFetch).mock.calls.filter(([, options]) => options?.method === "PATCH")).toHaveLength(1);
   await act(async () => finish(Response.json({}, { status: 500 })));
   expect(await screen.findByRole("alert")).toBeTruthy();
-  expect(screen.getByRole("link", { name: `Otwórz zadanie: ${task.title}` })).toBeTruthy();
+  expect(screen.getByRole("link", { name: task.title })).toBeTruthy();
   fireEvent.click(screen.getByRole("button", { name: `Więcej akcji: ${task.title}` }));
   expect(screen.getByRole("button", { name: "Archiwizuj" })).toBeTruthy();
 });

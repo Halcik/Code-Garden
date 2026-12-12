@@ -97,7 +97,6 @@
 .admin-actions, .user-edit-form { display: flex; flex-direction: column; gap: 8px; }
 .user-edit-form { gap: 14px; padding-top: 16px; border-top: 1px solid var(--color-border); }
 .admin-layout .error-message { color: var(--color-error); }
-.admin-layout .success-message { color: var(--color-success); padding: 12px 16px; background: var(--color-brand-surface); border-radius: 8px; }
 .admin-feedback:empty { display: none; }
 .account-access { max-width: 620px; margin: 64px auto; padding: 24px; background: var(--color-surface); border: 1px solid var(--color-border); border-radius: 12px; }
 .account-access button { margin: 8px 0; padding: 8px 12px; }

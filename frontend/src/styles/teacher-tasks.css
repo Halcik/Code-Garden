@@ -47,14 +47,13 @@
 .teacher-layout .teacher-filters input::placeholder { color: var(--color-text-secondary); opacity: 1; }
 .teacher-layout .users-list-heading { padding: 12px 16px; flex-direction: row; align-items: center; justify-content: space-between; }
 .teacher-layout .users-list-heading h2 { font-size: 13px; }
-.teacher-table { min-width: 820px; }
+.teacher-table { min-width: 720px; }
 .teacher-table th:first-child { width: 28%; }
+.teacher-table th:last-child { width: 80px; text-align: center; }
 .teacher-layout .teacher-table th { font-size: 11px; font-weight: 700; letter-spacing: .5px; }
 .teacher-layout .teacher-table td { height: 56px; padding: 12px 16px; }
 .teacher-open-link { color: var(--color-accent); font-weight: 600; text-decoration: none; }
 .teacher-open-link:hover { text-decoration: underline; }
-.teacher-assign-button { padding: 0; border: 0; background: transparent; font: inherit; font-weight: 600; cursor: pointer; }
-.teacher-assign-button:disabled { opacity: .5; cursor: not-allowed; text-decoration: none; }
 .teacher-task-link { color: var(--color-text); font-weight: 600; text-decoration: none; }
 .teacher-task-link:hover { color: var(--color-accent); text-decoration: underline; }
 .teacher-table tbody tr:hover { background: var(--color-surface-muted); }
@@ -70,9 +69,10 @@
   .teacher-layout .teacher-filters label { flex-basis: 100%; }
 }
 @media (max-width: 480px) { .teacher-metrics { grid-template-columns: minmax(0, 1fr); } }
-.task-save-success { color: var(--color-success); margin-bottom: 16px; }
-.teacher-row-actions { position: relative; display: flex; align-items: center; gap: 8px; min-width: 95px; }
+.teacher-row-actions { display: flex; justify-content: center; align-items: center; }
 .teacher-more-button { display: inline-flex; align-items: center; justify-content: center; line-height: 1; border: 0; background: transparent; color: var(--color-text-muted); font-size: 20px !important; padding: 0 6px; min-width: 28px; min-height: 32px; }
-.teacher-action-menu { position: absolute; z-index: 2; right: 0; bottom: 100%; padding: 4px; min-width: 140px; border: 1px solid var(--color-border); border-radius: 8px; background: var(--color-surface); box-shadow: var(--task-card-shadow); }
-.teacher-action-menu button { width: 100%; border: 0; padding: 8px 12px; border-radius: 4px; background: transparent; color: var(--color-text); text-align: left; }
-.teacher-action-menu button:hover, .teacher-action-menu button:focus-visible { background: var(--color-surface-muted); }
+.teacher-action-menu { position: fixed; z-index: 20; padding: 4px; min-width: 220px; max-width: calc(100vw - 16px); max-height: calc(100dvh - 16px); overflow-y: auto; border: 1px solid var(--color-border); border-radius: 8px; background: var(--color-surface); box-shadow: var(--task-card-shadow); }
+.teacher-action-menu button, .teacher-action-menu a { display: block; width: 100%; border: 0; padding: 8px 12px; border-radius: 4px; background: transparent; color: var(--color-text); text-align: left; text-decoration: none; font: inherit; }
+.teacher-action-menu button:hover:not(:disabled), .teacher-action-menu button:focus-visible, .teacher-action-menu a:hover, .teacher-action-menu a:focus-visible { background: var(--color-surface-muted); }
+.teacher-action-menu button:disabled { opacity: .5; cursor: not-allowed; }
+.teacher-action-menu .error-message { padding: 8px 12px; max-width: 260px; }

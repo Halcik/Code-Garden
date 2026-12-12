@@ -1,3 +1,4 @@
+import Notice from "../Notice";
 import { useEffect, useRef, useState } from "react";
 import type { FormEvent } from "react";
 import { DndContext, closestCenter } from "@dnd-kit/core";
@@ -31,7 +32,7 @@ function HintForm({ initial, busy, save, close }: { initial: TaskHint | null; bu
   }
   return <form onSubmit={submit} className="test-case-form" aria-label={initial ? "Edycja podpowiedzi" : "Nowa podpowiedź"}>
     <h3>{initial ? "Edytuj podpowiedź" : "Nowa podpowiedź"}</h3>
-    {error && <p role="alert" className="error-message">{error}</p>}
+    {error && <Notice variant="error">{error}</Notice>}
     <fieldset disabled={busy}>
       <label>Tytuł<input ref={first} maxLength={200} required value={title} onChange={e => setTitle(e.target.value)} /></label>
       <label>Treść podpowiedzi<textarea rows={4} required value={content} onChange={e => setContent(e.target.value)} /></label>
@@ -109,7 +110,8 @@ export default function TaskHints({ taskId, readOnly, onDraftChange, onEditingCh
     <div className="editor-section-heading"><div><h2>Podpowiedzi</h2><p>Ułóż podpowiedzi od ogólnego kierunku do niemal gotowego rozwiązania</p></div><button type="button" className="admin-button" disabled={disabled || editing !== undefined} onClick={() => setEditing(null)}><EditorIcon name="Plus" />Dodaj podpowiedź</button></div>
     {!taskId && <p>Wpisy zostaną zapisane razem z zadaniem.</p>}
     {loading && <p role="status">Ładowanie podpowiedzi…</p>}
-    {error && <p role="alert" className="error-message">{error}</p>}
+    {busy && <Notice variant="saving">Zapisywanie zmian w podpowiedziach…</Notice>}
+    {error && <Notice variant="error">{error}</Notice>}
     {failed && <button type="button" className="admin-button" onClick={() => setAttempt(n => n + 1)}>Odśwież podpowiedzi</button>}
     {editing !== undefined && !readOnly && <HintForm key={editing?.id ?? "new"} initial={editing} busy={busy || loading || failed} close={() => setEditing(undefined)} save={data => { if (!taskId) { draft.save(data, editing); setEditing(undefined); } else void mutate(() => hintRequest(taskId, editing ? `/${editing.id}` : "", editing ? "PATCH" : "POST", data)); }} />}
     <div className="editor-note"><strong>Wskazówki dotyczące podpowiedzi</strong><p>Używaj podpowiedzi kierunkowych do ogólnego podejścia, podpowiedzi ze schematem do kluczowej logiki oraz szczegółowych podpowiedzi do kroków implementacji.</p></div>

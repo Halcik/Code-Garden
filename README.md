@@ -136,6 +136,8 @@ opisuje wycofywanie przypisań po usunięciu grupy.
 [Migracja 0024](docs/migrations/0024.md) zawiera zasady upgrade i nieodwracalność usunięcia historycznych przypisań.
 [Migracja 0025](docs/migrations/0025.md) usuwa daty definicji testów i podpowiedzi,
 zachowując daty zadania i historii pracy.
+[Kopiowanie i adaptowanie zadań](docs/task-copy.md) obejmuje własne materiały
+i katalog publiczny, niezależne wersje robocze oraz zachowanie pierwotnego autorstwa.
 
 Własny obraz Judge0 CE 1.13.1 zawiera cztery środowiska CPython 3.11–3.14
 (domyślnie zadania używają 3.13), również dla Docker Desktop/WSL2 z cgroups v2.

@@ -40,6 +40,7 @@ class Task(Base):
         CheckConstraint("estimated_time_minutes > 0", name="ck_tasks_positive_time"),
         CheckConstraint("length(trim(title)) > 0", name="ck_tasks_title"),
         CheckConstraint("length(trim(topic)) > 0", name="ck_tasks_topic"),
+        CheckConstraint("source_task_id IS NULL OR source_task_id != id", name="ck_tasks_copy_not_self"),
     )
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
@@ -61,12 +62,23 @@ class Task(Base):
     estimated_time_minutes: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
     is_archived: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False, server_default="false")
     author_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="RESTRICT"), nullable=False, index=True)
+    # Original task, also for copies of copies; its author supplies attribution.
+    source_task_id: Mapped[int | None] = mapped_column(ForeignKey("tasks.id", ondelete="RESTRICT"), index=True)
     tests: Mapped[list["TaskTest"]] = relationship(back_populates="task", cascade="all, delete-orphan", order_by="TaskTest.position")
     hints: Mapped[list["TaskHint"]] = relationship(back_populates="task", cascade="all, delete-orphan", order_by="TaskHint.position")
     author: Mapped[User] = relationship(back_populates="tasks")
+    source_task: Mapped[Optional["Task"]] = relationship(remote_side=[id], foreign_keys=[source_task_id])
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), nullable=False)
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(),
                                                onupdate=func.now(), nullable=False)
+
+    @property
+    def source_author_id(self) -> int | None:
+        return self.source_task.author_id if self.source_task is not None else None
+
+    @property
+    def source_author_login(self) -> str | None:
+        return self.source_task.author.login if self.source_task is not None else None
 
 
 class TaskTest(Base):

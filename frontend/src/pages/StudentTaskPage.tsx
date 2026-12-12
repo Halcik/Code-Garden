@@ -1,3 +1,4 @@
+import Notice from "../components/Notice";
 import { useEffect, useRef, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { checkStudentSolution, getStudentTask, runStudentCode } from "../api/studentTasks";
@@ -92,12 +93,12 @@ function TaskWorkspace({ task }: { task: StudentTaskDetail }) {
     running={running} checking={checking} submitting={submitting} result={result} runError={runError}
     checkResult={checkResult} checkError={checkError} checkIsStale={checkedCode !== studentCode}
     latest={latest} feedback={feedback}>
-    {work.draft && work.status.startsWith("Nie udało się") && <p role="alert">{work.status}</p>}
     {!work.draft && <button className="admin-button" onClick={work.retry}>Ponów wczytanie wersji roboczej</button>}
     {confirming && <SubmitConfirmation confirm={() => { void submit(); }} cancel={() => setConfirming(false)} />}
-    {submitMessage && <p role="status">{submitMessage}</p>}
-    {submitError && <p role="alert">{submitError}</p>}
-    {latest && <p>Ostatnio wysłano: wersja {latest.version} — {latest.passed_tests}/{latest.total_tests} testów — {new Date(latest.submitted_at).toLocaleString("pl-PL")}</p>}
+    {submitting && <Notice variant="saving">Wysyłanie rozwiązania…</Notice>}
+    {submitMessage && <Notice variant="success">{submitMessage}</Notice>}
+    {submitError && <Notice variant="error">{submitError}</Notice>}
+    {latest && <Notice variant="info" live={false}>Ostatnio wysłano: wersja {latest.version} — {latest.passed_tests}/{latest.total_tests} testów — <time dateTime={latest.submitted_at}>{new Date(latest.submitted_at).toLocaleString("pl-PL")}</time></Notice>}
   </StudentTaskView>;
 }
 
@@ -124,7 +125,7 @@ function StudentTaskContent({ taskId }: { taskId: string }) {
     return () => controller.abort();
   }, [taskId, attempt, retrySession]);
   if (loading) return <div className="admin-card admin-state" role="status">Ładowanie zadania…</div>;
-  if (error) return <section className="admin-card admin-state" role="alert"><h1>{notFound ? "Zadanie niedostępne" : "Nie udało się wczytać zadania"}</h1><p className="error-message">{error}</p><div className="student-task-actions">{!notFound && <button className="admin-button" onClick={() => setAttempt(value => value + 1)}>Spróbuj ponownie</button>}<Link className="admin-button" to="/student/tasks">Wróć do katalogu zadań</Link></div></section>;
+  if (error) return <Notice variant="error"><h1>{notFound ? "Zadanie niedostępne" : "Nie udało się wczytać zadania"}</h1><p className="error-message">{error}</p><div className="student-task-actions">{!notFound && <button className="admin-button" onClick={() => setAttempt(value => value + 1)}>Spróbuj ponownie</button>}<Link className="admin-button" to="/student/tasks">Wróć do katalogu zadań</Link></div></Notice>;
   return task && <TaskWorkspace key={task.id} task={task} />;
 }
 

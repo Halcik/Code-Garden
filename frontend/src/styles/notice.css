@@ -1,0 +1,42 @@
+.app-notice.app-notice {
+  --notice-color: var(--color-text-secondary);
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
+  margin: 0;
+  padding: 12px 14px;
+  border: 1px solid var(--color-border);
+  border-left: 3px solid var(--notice-color);
+  border-radius: 8px;
+  background: var(--color-surface-muted);
+  color: var(--color-text);
+  text-align: left;
+  font-size: 14px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+.app-notice.app-notice--success {
+  --notice-color: var(--color-success);
+  background: var(--color-brand-surface);
+}
+.app-notice.app-notice--error {
+  --notice-color: var(--color-error);
+  background: var(--color-error-surface);
+}
+.app-notice.app-notice--warning {
+  --notice-color: var(--color-warning);
+  background: var(--color-warning-surface);
+}
+.app-notice.app-notice--saving { --notice-color: var(--color-accent); }
+.app-notice__icon { flex: 0 0 20px; width: 20px; height: 20px; margin-top: 1px; color: var(--notice-color); }
+.app-notice--saving .app-notice__icon { animation: notice-spin 1s linear infinite; }
+.app-notice__content { min-width: 0; flex: 1; }
+.app-notice .app-notice__content > p { margin: 0; color: inherit; }
+.app-notice__content > button, .app-notice__content > a { margin-top: 8px; margin-right: 8px; max-width: 100%; white-space: normal; }
+.app-notice + .app-notice { margin-top: 8px; }
+@keyframes notice-spin { to { transform: rotate(360deg); } }
+@media (max-width: 480px) { .app-notice.app-notice { padding: 10px; gap: 8px; } }
+@media (prefers-reduced-motion: reduce) { .app-notice--saving .app-notice__icon { animation: none; } }

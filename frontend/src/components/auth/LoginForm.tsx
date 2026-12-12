@@ -1,3 +1,4 @@
+import Notice from "../Notice";
 import { useState } from "react";
 import type { FormEvent } from "react";
 import FormField from "./FormField";
@@ -87,10 +88,9 @@ export default function LoginForm({ onRegister, onBusyChange, successMessage = "
       <button className="submit-button" type="submit" disabled={submitting}>
         {submitting ? "Logowanie…" : "Zaloguj się"}
       </button>
-      <p className="form-status form-status-error" role="alert">{requestError}</p>
-      <p className="form-status" role="status">
-        {message || successMessage}
-      </p>
+      <Notice variant="error">{requestError}</Notice>
+      <Notice variant={message ? "info" : "success"}>{message || successMessage}</Notice>
+      {submitting && <Notice variant="saving">Logowanie…</Notice>}
       <p className="auth-alternative">
         Nie masz konta?{" "}
         <button className="text-button" type="button" onClick={onRegister} disabled={submitting}>

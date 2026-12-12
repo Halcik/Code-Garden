@@ -1,3 +1,4 @@
+import Notice from "./Notice";
 import { Link } from "react-router-dom";
 import type { StudentTask } from "../api/studentTasks";
 import { REVIEW_LABELS } from "../api/reviews";
@@ -24,7 +25,7 @@ export default function StudentTaskCard({ task }: { task: StudentTask }) {
     <h2><Link to={`/student/tasks/${task.id}`}>{task.title}</Link></h2>
     {task.is_available !== false && <TaskMarkdown className="student-description">{task.description}</TaskMarkdown>}
     <TaskBadges task={task} />
-    {task.is_available === false && <p role="status">{taskUnderRevisionMessage}</p>}
+    {task.is_available === false && <Notice variant="warning">{taskUnderRevisionMessage}</Notice>}
     {task.deadline && <p className="student-task-deadline">Termin: <time dateTime={task.deadline}>{new Date(task.deadline).toLocaleString("pl-PL", { dateStyle: "short", timeStyle: "short" })}</time>{task.is_overdue && <strong> · po terminie</strong>}</p>}
     <div className="student-card-footer"><span>{task.estimated_time_minutes == null ? "Czas nieokreślony" : `~${task.estimated_time_minutes} min`}</span><Link className="admin-button" to={`/student/tasks/${task.id}`}>Zobacz zadanie</Link></div>
   </article>;

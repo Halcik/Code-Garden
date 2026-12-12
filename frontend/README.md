@@ -109,6 +109,17 @@ Walidacja kompilacji:
 npm run build
 ```
 
+## Kopiowanie zadań
+
+„Utwórz kopię” jest dostępne na liście dla własnych i publicznych zadań,
+w edytorze zapisanego własnego zadania oraz w szczegółach katalogu publicznego.
+Akcja tworzy wersję roboczą przez `POST /teacher/tasks/{id}/copy` i przenosi do jej
+edytora. Edytor pokazuje identyfikator pierwotnego zadania i jego autora, również
+przy kolejnych kopiach. Niezapisane zmiany należy zapisać przed kopiowaniem.
+Błąd nie opuszcza bieżącego ekranu; podczas żądania przycisk jest zablokowany.
+Serwer weryfikuje uprawnienia niezależnie od widoczności akcji w interfejsie.
+Szczegóły: [kopiowanie i adaptowanie](../docs/task-copy.md).
+
 ## Markdown w treściach zadań
 
 Opis, instrukcje i teoria są zapisywane jako tekst Markdown. Formularz zachowuje
@@ -153,6 +164,21 @@ wyświetlany jako tekst. Lista dozwolonych elementów obejmuje wyłącznie forma
 obrazki i osadzane dokumenty nie są renderowane. Domyślna transformacja URL blokuje
 niebezpieczne protokoły, m.in. `javascript:`, `vbscript:` i `data:`.
 Testy obejmują formatowanie, próby XSS oraz tworzenie i edycję z zachowaniem Markdown.
+
+## Komunikaty operacji
+
+Komponent `components/Notice.tsx` ujednolica komunikaty w panelach nauczyciela,
+ucznia, administratora oraz formularzach logowania. Warianty: `saving`, `success`,
+`error`, `warning`, `info`. Komunikat umieszczamy przy operacji; przyciski ponowienia
+mogą być jego zawartością. Pusta treść nie tworzy panelu. Błędy mają rolę `alert`,
+pozostałe komunikaty `status`; statyczne objaśnienia używają `live={false}` (rola `note`).
+Ikony rozróżniają stany niezależnie od koloru. Style korzystają ze zmiennych obu
+motywów, zawijają treść i przyciski na małych ekranach oraz respektują ograniczenie
+animacji. Komunikaty pozostają w układzie strony, bez nakładek i automatycznego znikania.
+
+Prezentacja korzysta z istniejących stanów żądań. Ostrzeżenia o niezapisanych zmianach
+obejmują edytor zadania, kod ucznia, notatkę nauczyciela i komentarze recenzji.
+Mechanizmy zapisywania, walidacji, kolejkowania i ponawiania operacji pozostają bez zmian.
 
 ## KAN-22: routing i role
 

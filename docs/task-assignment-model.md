@@ -28,6 +28,7 @@ nieprzejętych oddań z katalogu i aktywnych źródeł przypisań pozostaje bez 
 classDiagram
     class Task {
         int id
+        int source_task_id nullable
         datetime created_at
         datetime updated_at
     }
@@ -57,6 +58,7 @@ classDiagram
         datetime deadline nullable
     }
     StudentGroup "0..1" --> "0..*" TaskAssignment : group_id CASCADE
+    Task "0..1" --> "0..*" Task : source_task_id RESTRICT
     Task "1" --> "0..*" TaskAssignment : task_id CASCADE
     Task "1" --> "0..*" TaskTest : task_id CASCADE
     Task "1" --> "0..*" TaskHint : task_id CASCADE
@@ -83,3 +85,8 @@ oraz unieważnia aktualność sprawdzenia draftu. Token `(Task.updated_at, publi
 nadal chroni przed zapisaniem wyników wykonywania rozpoczętego przed zmianą zadania.
 `Task.created_at` i daty historii wykorzystania podpowiedzi, oddań oraz ocen pozostają zachowane.
 [Migracja 0025](migrations/0025.md) upraszcza wyłącznie rekordy definicji testów i podpowiedzi.
+
+[Kopie zadań](task-copy.md) mają niezależne definicje i własnego autora.
+Źródło i autor pierwotnego zadania są zachowywani również przy kolejnych kopiach;
+historia pracy, przypisania i recenzje nie są kopiowane. Pola pochodzenia dodaje
+[migracja 0026](migrations/0026.md).

@@ -1,3 +1,4 @@
+import Notice from "./Notice";
 import type { StudentHint } from "../api/studentHints";
 
 type Props = {
@@ -11,7 +12,7 @@ export default function StudentTaskHintsView({ total, hints, loading = false, re
   return <section className="admin-card student-material-card" aria-label="Podpowiedzi" aria-busy={loading || revealing}>
     <div><h2>Podpowiedzi</h2>{total !== null && <p className="student-placeholder-copy" aria-live="polite">Wykorzystane podpowiedzi: {hints.length} z {total}</p>}</div>
     {loading && <p role="status" className="student-placeholder-copy">Ładowanie podpowiedzi…</p>}
-    {error && <p role="alert" className="error-message">{error}</p>}
+    {error && <Notice variant="error">{error}</Notice>}
     {!loading && total === null && onRetry && <button className="admin-button" onClick={onRetry}>Spróbuj ponownie</button>}
     {!loading && total === 0 && <p className="student-placeholder-copy">Do tego zadania nie dodano podpowiedzi.</p>}
     {hints.map(hint => <article className="student-revealed-hint" key={hint.number}><div className="student-hint-heading"><h3>Podpowiedź {hint.number} · {hint.title}</h3><span>Wyświetlona</span></div><p>{hint.content}</p></article>)}

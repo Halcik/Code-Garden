@@ -12,7 +12,7 @@ from app.models.task import Task, TaskDifficulty, TaskStatus, TaskTest, TaskHint
 from app.models.user import User, UserRole
 from app.models.task_assignment import TaskAssignment
 from app.models.solution import SolutionDraft
-from app.schemas.task import TaskArchiveRequest, TaskCreate, TaskList, TaskResponse, TaskUpdate
+from app.schemas.task import TaskArchiveRequest, TaskCopyRequest, TaskCreate, TaskList, TaskResponse, TaskUpdate
 from app.schemas.task_test import TaskTestWrite, TaskTestPatch, TaskTestResponse, TaskTestReorder
 
 from app.schemas.task_hint import TaskHintWrite, TaskHintPatch, TaskHintResponse, TaskHintReorder
@@ -83,7 +83,8 @@ def list_tasks(
         if task.author_id != author.id and (task.is_archived or task.status != TaskStatus.PUBLISHED):
             # Assignment management grants metadata access, not unpublished content.
             item.update(description="", theory=None, instructions=None, starter_code=None,
-                        publication_round=0, publication_submitted_at=None)
+                        publication_round=0, publication_submitted_at=None,
+                        source_task_id=None, source_author_id=None, source_author_login=None)
         items.append(dict(**item, has_assignments=task.id in assigned_ids))
     page["items"] = items
     page["tab_counts"] = teacher_task_tab_counts(db, author.id,
@@ -116,6 +117,14 @@ def owned_task(db: Session, task_id: int, author_id: int, lock: bool = False) ->
     if task is None:
         raise HTTPException(status_code=404, detail="Task not found")
     return task
+
+
+@router.post("/tasks/{task_id}/copy", response_model=TaskResponse, status_code=201, dependencies=[Depends(check_origin)])
+def copy_task(task_id: int, response: Response, payload: TaskCopyRequest | None = None,
+              author: User = Depends(require_role(UserRole.TEACHER)), db: Session = Depends(get_db)):
+    from app.services.task_copy import copy_task as copy_definition
+    response.headers["Cache-Control"] = "no-store"
+    return copy_definition(db, task_id, author.id)
 
 
 @router.get("/tasks/{task_id}", response_model=TaskResponse)

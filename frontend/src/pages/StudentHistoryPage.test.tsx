@@ -1,7 +1,8 @@
 import { afterEach, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import StudentHistoryPage from "./StudentHistoryPage";
 import { apiFetch } from "../api/client";
+import { MemoryRouter } from "react-router-dom";
 
 vi.mock("../api/client", () => ({ apiFetch: vi.fn() }));
 afterEach(() => { cleanup(); vi.resetAllMocks(); });
@@ -14,7 +15,12 @@ it("reads historical code and feedback without offering work actions", async () 
   vi.mocked(apiFetch).mockImplementation(async path => Response.json(path.includes("?offset=")
     ? { items: [submission], total: 25, limit: 24, offset: 0 }
     : { ...submission, source_code: "print('history')", test_results: [], used_hints: [{ hint_id: 9, reveal_order: 1, revealed_at: submission.submitted_at }] }));
-  render(<StudentHistoryPage />);
+  render(<MemoryRouter initialEntries={["/student/tasks/history"]}><StudentHistoryPage /></MemoryRouter>);
+  const table = await screen.findByRole("table");
+  expect(within(table).getAllByRole("columnheader").map(cell => cell.textContent)).toEqual(["Zadanie", "Wersja", "Data oddania", "Testy", "Ocena", "Szczegóły"]);
+  expect(within(table).getByText("Wycofane zadanie")).toBeTruthy();
+  expect(within(table).getByText("#1")).toBeTruthy();
+  expect(within(table).getByText("Zaakceptowane")).toBeTruthy();
   fireEvent.click(await screen.findByRole("button", { name: "Wycofane zadanie — wersja 1" }));
   expect(await screen.findByText("print('history')")).toBeTruthy();
   expect(screen.getByText("Dobra praca")).toBeTruthy();
@@ -30,7 +36,7 @@ it("reads historical code and feedback without offering work actions", async () 
 
 it("shows a retry after a failed history request", async () => {
   vi.mocked(apiFetch).mockResolvedValueOnce(new Response(null, { status: 500 }));
-  render(<StudentHistoryPage />);
+  render(<MemoryRouter initialEntries={["/student/tasks/history"]}><StudentHistoryPage /></MemoryRouter>);
   expect(await screen.findByRole("alert")).toBeTruthy();
   vi.mocked(apiFetch).mockResolvedValueOnce(Response.json({ items: [], total: 0, limit: 24, offset: 0 }));
   fireEvent.click(screen.getByRole("button", { name: "Spróbuj ponownie" }));

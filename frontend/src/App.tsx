@@ -33,7 +33,8 @@ export default function App() {
                 <Route index element={<Navigate to="tasks" replace />} />
                 <Route path="tasks" element={<StudentTasksPage />} />
                 <Route path="tasks/:taskId" element={<StudentTaskPage />} />
-                <Route path="history" element={<StudentHistoryPage />} />
+                <Route path="tasks/history" element={<StudentHistoryPage />} />
+                <Route path="history" element={<Navigate to="/student/tasks/history" replace />} />
                 <Route path="groups" element={<StudentGroupsPage />} />
                 <Route path="groups/:groupId" element={<StudentGroupsPage />} />
               </Route>

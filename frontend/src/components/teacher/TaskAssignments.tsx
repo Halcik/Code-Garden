@@ -1,3 +1,4 @@
+import Notice from "../Notice";
 import DeadlinePicker from "./DeadlinePicker";
 import { useEffect, useRef, useState } from "react";
 import { listGroups, GroupsApiError } from "../../api/groups";
@@ -103,15 +104,16 @@ export default function TaskAssignments({ taskId, available, onClose, title = "P
       {onClose && <button type="button" className="group-close" aria-label="Zamknij przypisywanie" disabled={busy} onClick={onClose} />}</div>
     {!opened ? <button type="button" className="admin-button" onClick={() => setOpened(true)}>Pokaż przypisania</button> : <>
       {loading && <p role="status">Ładowanie przypisań…</p>}
-      {error && <div role="alert"><p>{error}</p><button type="button" className="admin-button" onClick={() => setAttempt(value => value + 1)}>Odśwież przypisania</button></div>}
-      {success && <p role="status">{success}</p>}
+      {error && <Notice variant="error"><p>{error}</p><button type="button" className="admin-button" onClick={() => setAttempt(value => value + 1)}>Odśwież przypisania</button></Notice>}
+      {busy && <Notice variant="saving">Zapisywanie przypisań…</Notice>}
+      {!busy && success && <Notice variant="success">{success}</Notice>}
       {!available && <p>Przypisywać można zapisane, gotowe i niezarchiwizowane zadania.</p>}
       <fieldset className="group-form task-assignment-fields" disabled={!available || loading || busy}>
         <legend>Przypisz uczniowi</legend>
         <DeadlinePicker label="Termin wykonania (opcjonalny)" value={deadline} onChange={setDeadline} />
         <label>Szukaj ucznia w swoich grupach<input maxLength={50} value={query} onChange={event => setQuery(event.target.value)} /></label>
         {searching && <p role="status">Wyszukiwanie uczniów…</p>}
-        {searchError && <p role="alert">{searchError}</p>}
+        {searchError && <Notice variant="error">{searchError}</Notice>}
         {!!students.length && <div className="task-assignment-table-scroll" tabIndex={0} role="region" aria-label="Lista uczniów do wyboru">
           <table className="task-assignment-table"><caption className="sr-only">Uczniowie z Twoich grup</caption>
             <thead><tr><th scope="col">Wybierz</th><th scope="col">Login ucznia</th></tr></thead>
