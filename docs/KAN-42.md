@@ -6,7 +6,8 @@ Istniejące statusy pozostają bez zmian: `NOT_STARTED`, `IN_PROGRESS` (draft),
 
 Migracja 0017 po 0016 dodaje opcjonalny `task_assignments.deadline`
 (`timestamp with time zone`). Każdy rekord jest niezależnym źródłem przypisania,
-także po usunięciu grupy. Istniejące rekordy otrzymują NULL.
+do czasu jego wycofania. Od migracji 0024 usunięcie grupy wycofuje jej przypisania.
+Istniejące rekordy otrzymują NULL.
 
 POST pojedynczego i grupowego przypisania przyjmuje opcjonalne `deadline`.
 Daty wymagają strefy czasowej; frontend konwertuje lokalny wybór na UTC przez
@@ -18,7 +19,7 @@ pole `deadline`: data dodaje lub zmienia termin, NULL go usuwa. Aktualizowany je
 wyłącznie istniejący rekord należący do zalogowanego nauczyciela; ID zadania
 również musi pasować. Brak uprawnień daje 404, rola ucznia 403. Zachowano Origin
 i no-store. Edytor w dotychczasowej tabeli przypisań działa również dla zadań
-archiwalnych i źródeł usuniętych grup. W tabeli uczniów edycja dotyczy wybranego
+archiwalnych. W tabeli uczniów edycja dotyczy wybranego
 ucznia. W widoku grupy → Zadania przycisk „Edytuj termin” otwiera edytor zbiorowy.
 PATCH `/teacher/groups/{group_id}/task-assignments/{task_id}` ustawia lub usuwa
 termin wszystkich istniejących przypisań z tego źródła grupowego, także dla
@@ -37,7 +38,8 @@ anulowanie niczego nie zapisuje. Pusta data bez zaznaczonego checkboxa blokuje z
 Przy wielu źródłach efektywnym terminem ucznia jest najwcześniejszy niepusty
 termin. To spełnia wszystkie aktywne zobowiązania, zachowując każdą datę źródłową.
 Źródło bez terminu nie anuluje terminu innego źródła. Usunięcie źródła lub daty
-automatycznie przelicza minimum. Usunięcie grupy zachowuje źródło i jego termin.
+automatycznie przelicza minimum. Usunięcie grupy usuwa jej źródła i terminy;
+minimum pochodzi wyłącznie z pozostałych przypisań. Bez przypisań nie ma zaległości.
 
 `is_overdue` jest wyliczane w backendzie: efektywny termin minął i nie istnieje
 submission (`progress_status != COMPLETED`). Nie zastępuje statusu postępu.

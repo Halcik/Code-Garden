@@ -136,7 +136,7 @@ export default function TaskAssignments({ taskId, available, onClose, title = "P
           <table className="task-assignment-table"><caption className="sr-only">Uczniowie z przypisanym zadaniem</caption>
             <thead><tr><th scope="col">Uczeń</th><th scope="col">Źródło przypisania</th><th scope="col">Data</th><th scope="col">Termin</th><th scope="col">Akcje</th></tr></thead>
             <tbody>{assignments.map(row => <tr key={row.id}><td className="task-assignment-login">{row.student_login}</td>
-              <td>{row.group_name || (row.source_group_id ? `Usunięta grupa #${row.source_group_id}` : "Bezpośrednio")}</td>
+              <td>{row.group_name || "Bezpośrednio"}</td>
               <td><time dateTime={row.created_at}>{new Date(row.created_at).toLocaleDateString("pl-PL")}</time></td>
               <td>{row.deadline ? new Date(row.deadline).toLocaleString("pl-PL") : "Bez terminu"}<button type="button" disabled={busy} onClick={() => { setEditing(row); const date = row.deadline ? new Date(row.deadline) : null; setEditDeadline(date ? new Date(date.getTime() - date.getTimezoneOffset() * 60000).toISOString().slice(0, 16) : ""); }} aria-label={`Edytuj termin: ${row.student_login}, źródło ${row.id}`}>Edytuj termin</button></td>
               <td><button type="button" className="admin-text-button" disabled={busy} onClick={() => setRevoking(row)} aria-label={`Cofnij przypisanie: ${row.student_login}, źródło ${row.id}`}>Cofnij</button></td>

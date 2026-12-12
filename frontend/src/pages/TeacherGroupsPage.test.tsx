@@ -238,6 +238,8 @@ it("requires confirmation and handles a 204 deletion before returning to the lis
   renderPage("/teacher/groups/7");
   fireEvent.click(await screen.findByRole("button", { name: "Usuń grupę" }));
   expect(screen.getByRole("dialog", { name: "Potwierdzenie usunięcia" })).toBeTruthy();
+  expect(screen.getByText(/Przypisania zadań z tej grupy zostaną wycofane/)).toBeTruthy();
+  expect(screen.getByText(/Historia rozwiązań i ocen uczniów zostanie zachowana/)).toBeTruthy();
   expect(document.body.style.overflow).toBe("hidden");
   fireEvent.click(screen.getByRole("button", { name: "Anuluj" }));
   expect(vi.mocked(apiFetch).mock.calls.some(([, options]) => options?.method === "DELETE")).toBe(false);

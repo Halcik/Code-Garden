@@ -23,7 +23,8 @@ export function StudentLayout() {
     <aside className="admin-sidebar">
       <div className="admin-brand"><DesignIcon name="CodeGardenLogo" /><strong>Code Garden</strong></div>
       <nav aria-label="Panel ucznia"><NavLink to="/student/tasks"><span className="student-nav-icon" style={{ maskImage: `url("${clipboardIcon}")` }} aria-hidden="true" />Zadania</NavLink>
-        <NavLink to="/student/groups"><DesignIcon name="Users" />Grupy</NavLink></nav>
+        <NavLink to="/student/groups"><DesignIcon name="Users" />Grupy</NavLink>
+        <NavLink to="/student/history">Historia rozwiązań</NavLink></nav>
       <div className="admin-sidebar-footer"><div className="admin-identity"><DesignIcon name="Avatar" /><div><strong>{user?.login}</strong><span>Uczeń</span></div></div><LogoutButton /></div>
     </aside>
     <div className="admin-application"><header className="admin-topbar"><span>Panel ucznia / {viewingGroups ? "Grupy" : "Zadania"}</span><ThemeSwitch /></header><main className="admin-content"><Outlet /></main></div>

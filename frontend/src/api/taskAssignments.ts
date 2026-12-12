@@ -4,7 +4,7 @@ import type { StudentIdentity } from "./groupInvitations";
 export type TaskAssignment = {
   id: number; task_id: number; student_id: number; student_login: string;
   assigned_by_teacher_id: number; group_id: number | null; group_name: string | null; created_at: string;
-  source_group_id?: number | null; deadline?: string | null;
+  deadline?: string | null;
 };
 export type GroupAssignmentResult = { total_students: number; assigned_count: number; already_assigned_count: number };
 export class AssignmentsApiError extends Error {

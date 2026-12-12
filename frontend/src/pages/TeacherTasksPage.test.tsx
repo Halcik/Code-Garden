@@ -141,9 +141,9 @@ it.each([false, true])("manages direct and group sources of a withdrawn foreign 
   const withdrawn: Task = { ...task, author_id: 99, status: "READY", is_archived: archived, has_assignments: true };
   let rows = [
     { id: 11, task_id: 7, student_id: 3, student_login: "uczen", assigned_by_teacher_id: 1,
-      group_id: null as number | null, source_group_id: null as number | null, group_name: null as string | null, created_at: task.created_at, deadline: null },
+      group_id: null as number | null, group_name: null as string | null, created_at: task.created_at, deadline: null },
     { id: 12, task_id: 7, student_id: 3, student_login: "uczen", assigned_by_teacher_id: 1,
-      group_id: 4, source_group_id: 4, group_name: "Python", created_at: task.created_at, deadline: null },
+      group_id: 4, group_name: "Python", created_at: task.created_at, deadline: null },
   ];
   vi.mocked(apiFetch).mockImplementation(async (path, options) => {
     if (path === "/teacher/groups") return Response.json([{ id: 4, name: "Python", student_count: 1 }]);

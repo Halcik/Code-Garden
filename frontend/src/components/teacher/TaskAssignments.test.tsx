@@ -46,13 +46,13 @@ it("edits and clears a deadline without assigning again", async () => {
   expect(vi.mocked(apiFetch).mock.calls.some(([, options]) => options?.method === "POST")).toBe(false);
 });
 
-it.each([null, 42])("revokes an owned source including a deleted group source %s", async sourceGroupId => {
+it.each([null, 42])("revokes an owned source from a direct or active group source %s", async sourceGroupId => {
   const original = vi.mocked(apiFetch).getMockImplementation()!;
   vi.mocked(apiFetch).mockImplementation((path, options) => path.endsWith("/assignments") && options?.method !== "POST"
-    ? Promise.resolve(Response.json([{ ...assignment, source_group_id: sourceGroupId }])) : original(path, options));
+    ? Promise.resolve(Response.json([{ ...assignment, group_id: sourceGroupId, group_name: sourceGroupId ? "Python" : null }])) : original(path, options));
   await open(false);
   const table = screen.getByRole("table", { name: "Uczniowie z przypisanym zadaniem" });
-  expect(within(table).getByText(sourceGroupId ? "Usunięta grupa #42" : "Bezpośrednio")).toBeTruthy();
+  expect(within(table).getByText(sourceGroupId ? "Python" : "Bezpośrednio")).toBeTruthy();
   fireEvent.click(within(table).getByRole("button", { name: "Cofnij przypisanie: uczen, źródło 1" }));
   fireEvent.click(screen.getByRole("button", { name: "Anuluj cofnięcie" }));
   expect(vi.mocked(apiFetch).mock.calls.some(([, options]) => options?.method === "DELETE")).toBe(false);

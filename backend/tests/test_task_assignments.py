@@ -144,7 +144,7 @@ def test_group_snapshot_skips_duplicates_and_preserves_original_assignment(clien
     # Deleting a group leaves individual assignments intact.
     login(client, data["teacher"])
     assert client.delete(f"/teacher/groups/{data['group']}").status_code == 204
-    assert len(client.get(f"/teacher/tasks/{data['task']}/assignments").json()) == 4
+    assert len(client.get(f"/teacher/tasks/{data['task']}/assignments").json()) == 2
 
 
 def test_group_ownership_and_empty_group(client, data):
@@ -397,23 +397,136 @@ def test_legacy_sources_from_two_teachers_remain_independently_revocable(client,
     assert client.get("/student/tasks?view=assigned").json()["total"] == 0
 
 
-def test_deleted_group_source_can_be_revoked_without_affecting_direct_source(client, data):
+def test_deleted_group_revokes_only_its_sources(client, data):
     direct = assign(client, data).json()
     assert assign_group(client, data).json()["assigned_count"] == 2
+    assert assign_group(client, data, "overlap").json()["assigned_count"] == 1
     assert client.delete(f"/teacher/groups/{data['group']}").status_code == 204
-    # History and revoke remain available for archived tasks too.
     assert client.patch(f"/teacher/tasks/{data['task']}/archive").status_code == 200
     rows = client.get(f"/teacher/tasks/{data['task']}/assignments").json()
-    orphan = next(row for row in rows if row["student_id"] == data["student"] and row["source_group_id"] == data["group"])
-    assert orphan["group_id"] is None
-    path = f"/teacher/tasks/{data['task']}/assignments/{orphan['id']}"
-    login(client, data["other_teacher"])
-    assert client.delete(path).status_code == 404
+    assert len(rows) == 2
+    assert {row["group_id"] for row in rows} == {None, data["overlap"]}
+    assert next(row for row in rows if row["id"] == direct["id"]) == direct
+
+
+@pytest.mark.parametrize("public", [False, True])
+@pytest.mark.parametrize("completed", [False, True])
+def test_deleted_last_group_preserves_work_and_scopes_history(client, data, db_engine, public, completed):
+    from datetime import datetime, timezone
+    from app.models.solution import SolutionDraft, Submission, SolutionTestResult, DraftUsedHint, SubmissionUsedHint
+    from app.models.task import TaskHint
+    from app.models.review import SubmissionReview
+
+    assert assign_group(client, data).status_code == 200
+    with Session(db_engine) as db:
+        if public:
+            db.get(Task, data["task"]).status = TaskStatus.PUBLISHED
+        draft = SolutionDraft(task_id=data["task"], student_id=data["student"], source_code="saved code",
+            reviewer_teacher_id=data["teacher"] if completed else None)
+        hint = TaskHint(task_id=data["task"], title="Hint", content="Private hint", position=1)
+        db.add_all([draft, hint]); db.flush()
+        db.add(DraftUsedHint(draft_id=draft.id, hint_id=hint.id))
+        result = dict(number=1, position=1, test_type="INPUT_OUTPUT", is_public=False, status="passed")
+        db.add(SolutionTestResult(draft_id=draft.id, number=1, definition={"secret": "HIDDEN"}, student_result=result))
+        submission_id = None
+        if completed:
+            submission = Submission(task_id=data["task"], student_id=data["student"], version=1,
+                source_code="submitted code", reviewer_teacher_id=data["teacher"],
+                summary=dict(passed_tests=1, failed_tests=0, total_tests=1, all_passed=True))
+            db.add(submission); db.flush(); submission_id = submission.id
+            db.add_all([
+                SolutionTestResult(submission_id=submission.id, number=1,
+                    definition={"secret": "HIDDEN", "teacher_result": {**result, "details": {"name": "Hidden", "config": {"expected_output": "HIDDEN"}}}}, student_result=result),
+                SubmissionUsedHint(submission_id=submission.id, hint_id=hint.id, reveal_order=1, revealed_at=datetime.now(timezone.utc)),
+                SubmissionReview(submission_id=submission.id, decision="ACCEPTED", feedback="Good work", reviewed_by=data["teacher"]),
+            ])
+        db.commit(); draft_id = draft.id
+    assert client.delete(f"/teacher/groups/{data['group']}").status_code == 204
+    login(client, data["student"])
+    assert client.get("/student/tasks?view=assigned").json()["total"] == 0
+    assert client.get("/student/tasks?overdue=true").json()["overdue_count"] == 0
+    assert (data["task"] in [r["id"] for r in client.get("/student/tasks?view=catalog").json()["items"]]) == public
+    history = client.get("/student/submissions")
+    assert history.status_code == 200 and history.headers["cache-control"] == "no-store"
+    assert history.json()["total"] == int(completed)
+    if completed:
+        detail = client.get(f"/student/submissions/{submission_id}")
+        assert detail.status_code == 200 and "HIDDEN" not in detail.text
+        assert detail.json()["source_code"] == "submitted code"
+        assert detail.json()["review"]["feedback"] == "Good work"
+        assert len(detail.json()["used_hints"]) == 1 and len(detail.json()["test_results"]) == 1
+    base = f"/student/tasks/{data['task']}"
+    assert client.get(base).status_code == (200 if public else 404)
+    assert client.get(base + "/draft").status_code == (200 if public else 404)
+    if not public:
+        for method, suffix, payload in [
+            ("PUT", "/draft", {"source_code": "changed", "revision": 0}),
+            ("POST", "/run", {"source_code": "print(1)"}),
+            ("POST", "/check", {"source_code": "print(1)"}),
+            ("POST", "/submissions", {"revision": 0}),
+            ("POST", "/hints/1/reveal", None),
+        ]:
+            assert client.request(method, base + suffix, json=payload).status_code == 404
+    with Session(db_engine) as db:
+        assert db.get(SolutionDraft, draft_id).source_code == "saved code"
+        assert db.scalar(select(func.count()).select_from(DraftUsedHint).where(DraftUsedHint.draft_id == draft_id)) == 1
+        assert db.scalar(select(func.count()).select_from(SolutionTestResult).where(SolutionTestResult.draft_id == draft_id)) == 1
+    if completed:
+        login(client, data["outsider"])
+        assert client.get("/student/submissions").json()["items"] == []
+        assert client.get(f"/student/submissions/{submission_id}").status_code == 404
+        login(client, data["other_teacher"])
+        assert client.get(f"/teacher/submissions/{submission_id}").status_code == 404
+        assert client.post(f"/teacher/submissions/{submission_id}/claim").status_code == 409
+        login(client, data["teacher"])
+        assert client.get(f"/teacher/submissions/{submission_id}").json()["review"]["feedback"] == "Good work"
+        assert client.put(f"/teacher/submissions/{submission_id}/review", json={"decision": "ACCEPTED", "feedback": "Still accessible"}).status_code == 200
+
+
+def test_deleted_group_does_not_grant_claim_to_former_assigner(client, data, db_engine):
+    from app.models.solution import SolutionDraft, Submission
+    assign_group(client, data)
+    with Session(db_engine) as db:
+        db.add(SolutionDraft(task_id=data["task"], student_id=data["student"], source_code="saved"))
+        submission = Submission(task_id=data["task"], student_id=data["student"], version=1, source_code="saved",
+            summary=dict(passed_tests=0, failed_tests=0, total_tests=0, all_passed=False))
+        db.add(submission); db.commit(); submission_id = submission.id
+    assert client.get(f"/teacher/submissions/{submission_id}").status_code == 200
+    assert client.delete(f"/teacher/groups/{data['group']}").status_code == 204
+    assert client.get(f"/teacher/submissions/{submission_id}").status_code == 404
+    assert client.post(f"/teacher/submissions/{submission_id}/claim").status_code == 404
+
+
+def test_group_deletion_recalculates_deadlines_from_all_remaining_sources(client, data):
+    direct = client.post(f"/teacher/tasks/{data['task']}/assignments",
+        json={"student_id": data["student"], "deadline": "2032-01-01T12:00:00Z"}).json()
+    for group, deadline in [("group", "2020-01-01T12:00:00Z"), ("overlap", "2031-01-01T12:00:00Z")]:
+        assert client.post(f"/teacher/tasks/{data['task']}/group-assignments",
+            json={"group_id": data[group], "deadline": deadline}).status_code == 200
+    login(client, data["student"])
+    initial = client.get("/student/tasks").json()
+    assert initial["items"][0]["deadline"].startswith("2020") and initial["overdue_count"] == 1
+    for group, year in [("group", "2031"), ("overlap", "2032")]:
+        login(client, data["teacher"])
+        assert client.delete(f"/teacher/groups/{data[group]}").status_code == 204
+        login(client, data["student"])
+        page = client.get("/student/tasks").json()
+        assert page["total"] == 1 and page["overdue_count"] == 0
+        assert page["items"][0]["deadline"].startswith(year)
+        assert page["items"][0]["is_overdue"] is False
+        assert client.get(f"/student/tasks/{data['task']}").status_code == 200
     login(client, data["teacher"])
-    assert client.delete(path).status_code == 204
-    remaining = client.get(f"/teacher/tasks/{data['task']}/assignments").json()
-    assert any(row["id"] == direct["id"] for row in remaining)
-    assert not any(row["id"] == orphan["id"] for row in remaining)
+    assert client.delete(f"/teacher/tasks/{data['task']}/assignments/{direct['id']}").status_code == 204
+    login(client, data["student"])
+    assert client.get("/student/tasks").json()["total"] == 0
+    assert client.get(f"/student/tasks/{data['task']}").status_code == 404
+
+
+@pytest.mark.parametrize("actor,expected", [(None, 401), ("teacher", 403), ("admin", 403), ("student", 200)])
+def test_student_history_rbac(client, data, actor, expected):
+    login(client, data[actor] if actor else None)
+    assert client.get("/student/submissions").status_code == expected
+    assert client.get("/student/submissions/2147483647").status_code == (404 if expected == 200 else expected)
 
 
 @pytest.mark.parametrize("actor,expected", [(None, 401), ("student", 403), ("admin", 403), ("pending", 403), ("inactive", 403)])
@@ -438,23 +551,17 @@ def test_concurrent_group_sources_are_deduplicated_per_source_not_per_student(cl
             TaskAssignment.task_id == data["task"], TaskAssignment.student_id == data["student"])) == 2
 
 
-def test_non_author_can_revoke_legacy_archived_source_after_group_deletion(client, data, db_engine):
-    # Seed a source permitted by the previous policy, without granting new access.
+def test_non_author_loses_assignment_access_after_group_deletion(client, data, db_engine):
     with Session(db_engine) as db:
         db.add(TaskAssignment(task_id=data["task"], student_id=data["foreign"],
-            assigned_by_teacher_id=data["other_teacher"], group_id=data["foreign_group"],
-            source_group_id=data["foreign_group"]))
+            assigned_by_teacher_id=data["other_teacher"], group_id=data["foreign_group"]))
         db.commit()
     login(client, data["other_teacher"])
     assert client.delete(f"/teacher/groups/{data['foreign_group']}").status_code == 204
     login(client, data["teacher"])
     assert client.patch(f"/teacher/tasks/{data['task']}/archive").status_code == 200
     login(client, data["other_teacher"])
-    response = client.get(f"/teacher/tasks/{data['task']}/assignments")
-    assert response.status_code == 200
-    row = response.json()[0]
-    assert row["group_id"] is None and row["source_group_id"] == data["foreign_group"]
-    assert client.delete(f"/teacher/tasks/{data['task']}/assignments/{row['id']}").status_code == 204
+    assert client.get(f"/teacher/tasks/{data['task']}/assignments").status_code == 404
 
 
 @pytest.mark.parametrize("kind", ["assignments", "group-assignments"])
@@ -477,14 +584,14 @@ def test_deadline_edit_permissions_and_sources(client, data):
     assert direct["deadline"] is None
     assert assign_group(client, data).status_code == 200
     rows = client.get(f"/teacher/tasks/{data['task']}/assignments").json()
-    grouped = next(row for row in rows if row["student_id"] == data["student"] and row["source_group_id"])
+    grouped = next(row for row in rows if row["student_id"] == data["student"] and row["group_id"])
     def patch(row, deadline):
         return client.patch(f"/teacher/tasks/{data['task']}/assignments/{row['id']}", json={"deadline": deadline})
     for deadline in ("2030-01-01T12:00:00Z", "2020-01-01T12:00:00Z", None):
         changed = patch(direct, deadline)
         assert changed.status_code == 200
         assert changed.json()["id"] == direct["id"]
-        assert changed.json()["source_group_id"] is None
+        assert changed.json()["group_id"] is None
         assert bool(changed.json()["deadline"]) == bool(deadline)
     patch(direct, "2030-01-01T12:00:00Z")
     patch(grouped, "2020-01-01T12:00:00Z")
@@ -502,9 +609,9 @@ def test_deadline_edit_permissions_and_sources(client, data):
     assert all(row["deadline"] is None for row in client.get("/student/tasks?view=catalog").json()["items"])
     login(client, data["teacher"])
     assert client.delete(f"/teacher/groups/{data['group']}").status_code == 204
-    assert patch(grouped, "2021-01-01T12:00:00Z").status_code == 200
-    assert client.delete(f"/teacher/tasks/{data['task']}/assignments/{grouped['id']}").status_code == 204
-    assert len(client.get(f"/teacher/tasks/{data['task']}/assignments").json()) == 2
+    assert patch(grouped, "2021-01-01T12:00:00Z").status_code == 404
+    assert client.delete(f"/teacher/tasks/{data['task']}/assignments/{grouped['id']}").status_code == 404
+    assert len(client.get(f"/teacher/tasks/{data['task']}/assignments").json()) == 1
     login(client, data["student"])
     assert client.get("/student/tasks").json()["items"][0]["deadline"].startswith("2030")
     assert client.get("/student/tasks?overdue=true").json()["total"] == 0
@@ -533,12 +640,12 @@ def test_bulk_group_deadline_preserves_other_sources(client, data, db_engine):
         assert client.patch(path, json={"deadline": deadline}).status_code == 204
         rows = client.get(f"/teacher/tasks/{data['task']}/assignments").json()
         assert {row["id"] for row in rows} == original_ids
-        assert all(bool(row["deadline"]) == bool(deadline) for row in rows if row["source_group_id"] == data["group"])
-        assert all(row["deadline"] is None for row in rows if row["source_group_id"] != data["group"])
+        assert all(bool(row["deadline"]) == bool(deadline) for row in rows if row["group_id"] == data["group"])
+        assert all(row["deadline"] is None for row in rows if row["group_id"] != data["group"])
         group_row = client.get(f"/teacher/groups/{data['group']}/task-assignments").json()[0]
         assert bool(group_row["deadline"]) == bool(deadline)
         assert group_row["deadlines_differ"] is False
-    assert client.patch(f"/teacher/tasks/{data['task']}/assignments/{next(row['id'] for row in rows if row['source_group_id'] == data['group'])}",
+    assert client.patch(f"/teacher/tasks/{data['task']}/assignments/{next(row['id'] for row in rows if row['group_id'] == data['group'])}",
         json={"deadline": "2030-01-01T12:00:00Z"}).status_code == 200
     assert client.get(f"/teacher/groups/{data['group']}/task-assignments").json()[0]["deadlines_differ"] is True
     login(client, data["other_teacher"])

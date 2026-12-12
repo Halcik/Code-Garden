@@ -33,7 +33,7 @@ def assignment_rows(db: Session, task_id: int, teacher_id: int):
     # A teacher sees only assignments they created, including after a student leaves.
     return db.execute(select(TaskAssignment.id, TaskAssignment.task_id, TaskAssignment.student_id,
         User.login.label("student_login"), TaskAssignment.assigned_by_teacher_id,
-        TaskAssignment.group_id, TaskAssignment.source_group_id,
+        TaskAssignment.group_id,
         StudentGroup.name.label("group_name"), TaskAssignment.created_at, TaskAssignment.deadline)
         .join(User, User.id == TaskAssignment.student_id)
         .outerjoin(StudentGroup, StudentGroup.id == TaskAssignment.group_id)
@@ -52,7 +52,7 @@ def assign_student(db: Session, task_id: int, student_id: int, teacher_id: int, 
         raise HTTPException(403, "Student does not belong to your groups")
     assignment_id = db.scalar(insert(TaskAssignment).values(task_id=task_id, student_id=student_id,
         assigned_by_teacher_id=teacher_id, deadline=deadline).on_conflict_do_nothing(
-            constraint="uq_task_assignments_source").returning(TaskAssignment.id))
+            constraint="uq_task_assignments_origin").returning(TaskAssignment.id))
     if assignment_id is None:
         raise HTTPException(409, "Student already has this task assigned")
     db.commit()
@@ -70,9 +70,9 @@ def assign_group(db: Session, task_id: int, group_id: int, teacher_id: int, dead
     if student_ids:
         assigned = len(list(db.scalars(insert(TaskAssignment).values([
             dict(task_id=task_id, student_id=student_id, assigned_by_teacher_id=teacher_id,
-                 group_id=group_id, source_group_id=group_id, deadline=deadline)
+                 group_id=group_id, deadline=deadline)
             for student_id in student_ids]).on_conflict_do_nothing(
-                constraint="uq_task_assignments_source").returning(TaskAssignment.id))))
+                constraint="uq_task_assignments_origin").returning(TaskAssignment.id))))
     db.commit()
     return dict(total_students=len(student_ids), assigned_count=assigned,
                 already_assigned_count=len(student_ids) - assigned)
@@ -122,7 +122,7 @@ def update_deadline(db: Session, task_id: int, assignment_id: int, teacher_id: i
 def update_group_deadline(db: Session, group_id: int, task_id: int, teacher_id: int, deadline):
     owned_group(db, group_id, teacher_id, lock=True)
     changed = list(db.scalars(update(TaskAssignment).where(
-        TaskAssignment.group_id == group_id, TaskAssignment.source_group_id == group_id,
+        TaskAssignment.group_id == group_id,
         TaskAssignment.task_id == task_id, TaskAssignment.assigned_by_teacher_id == teacher_id)
         .values(deadline=deadline).returning(TaskAssignment.id)))
     if not changed:
