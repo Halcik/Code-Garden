@@ -1,11 +1,18 @@
+import Notice from "../components/Notice";
 import { AuthorPublicationHistory } from "./PublicationReviewsPage";
+import TaskMarkdownHelp from "../components/teacher/TaskMarkdownHelp";
+import CopyTaskButton from "../components/teacher/CopyTaskButton";
+import TaskOrigin from "../components/teacher/TaskOrigin";
+import type { TaskOriginData } from "../components/teacher/TaskOrigin";
+import TaskPreviewDialog from "../components/teacher/TaskPreviewDialog";
 import { submitPublication, withdrawPublication } from "../api/publication";
 import TaskHints from "../components/teacher/TaskHints";
+import type { HintPreviewState } from "../components/teacher/TaskHints";
 import TaskAssignments from "../components/teacher/TaskAssignments";
 import TaskTests from "../components/teacher/TaskTests";
 import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import type { FormEvent } from "react";
-import { Link, useNavigate, useParams } from "react-router-dom";
+import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
 import { getExecutionEnvironments, createTask, getTask, updateTask, archiveTask, restoreTask, DIFFICULTIES, STATUSES, TASK_TYPES, TasksApiError } from "../api/tasks";
 import type { TaskInput } from "../api/tasks";
 import type { TestInput } from "../api/taskTests";
@@ -14,7 +21,7 @@ import { useAuth } from "../auth/AuthProvider";
 
 const PythonCodeEditor = lazy(() => import("../components/PythonCodeEditor"));
 import EditorIcon from "../components/teacher/EditorIcon";
-import { PlaceholderButton, ReviewRule, TaskSettingsPlaceholders } from "../components/teacher/TaskEditorPlaceholders";
+import { ReviewRule, TaskSettingsPlaceholders } from "../components/teacher/TaskEditorPlaceholders";
 import "../styles/task-editor.css";
 
 const emptyForm = { python_version: "3.13", time_limit_seconds: "2", memory_limit_mb: "256", title: "", topic: "", description: "", theory: "", instructions: "", starter_code: "", difficulty: "", task_type: "", status: "DRAFT", estimated_time_minutes: "" };
@@ -22,11 +29,13 @@ type Form = typeof emptyForm;
 export default function TaskFormPage() {
   const { taskId } = useParams();
   const navigate = useNavigate();
+  const location = useLocation();
   const { retrySession } = useAuth();
   const [form, setForm] = useState<Form>(emptyForm);
   const [environments, setEnvironments] = useState<string[]>([]);
   const [environmentError, setEnvironmentError] = useState("");
   const [original, setOriginal] = useState<TaskInput | null>(null);
+  const [origin, setOrigin] = useState<TaskOriginData | null>(null);
   const [loading, setLoading] = useState(Boolean(taskId));
   const [loadError, setLoadError] = useState("");
   const [error, setError] = useState("");
@@ -36,6 +45,8 @@ export default function TaskFormPage() {
   const [publicationStarted, setPublicationStarted] = useState(false);
   const [archiving, setArchiving] = useState(false);
   const [assigning, setAssigning] = useState(false);
+  const [previewing, setPreviewing] = useState(false);
+  const [previewHints, setPreviewHints] = useState<HintPreviewState>({ items: [], loading: Boolean(taskId), failed: false });
   const [attempt, setAttempt] = useState(0);
   const [draftTests, setDraftTests] = useState<TestInput[]>([]);
   const [testCount, setTestCount] = useState<number | null>(null);
@@ -49,6 +60,7 @@ export default function TaskFormPage() {
   const publicationReady = Boolean(form.instructions.trim()) && testCount !== null && testCount > 0 && !editingTest;
   const hasUnsavedChanges = original !== null && Object.entries(original).some(([key, value]) =>
     String(value ?? "") !== String(form[key as keyof Form] ?? ""));
+  const showUnsavedChanges = !readOnly && (hasUnsavedChanges || editingTest || editingHint || (!taskId && (Object.entries(emptyForm).some(([key, value]) => value !== form[key as keyof Form]) || draftTests.length > 0 || draftHints.length > 0)));
   function message(reason: unknown) {
     if (reason instanceof TasksApiError && [401, 403].includes(reason.status)) retrySession();
     return reason instanceof Error ? reason.message : "Sprawdź połączenie i spróbuj ponownie.";
@@ -65,13 +77,17 @@ export default function TaskFormPage() {
     const controller = new AbortController();
     generation.current += 1;
     setError(""); setLoadError(""); setSuccess(""); setOriginal(null); setForm(emptyForm); setArchived(false);
+    setOrigin(null);
     setAssigning(false);
+    setPreviewing(false);
+    setPreviewHints({ items: [], loading: Boolean(taskId), failed: false });
     setDraftTests([]); setDraftHints([]); setEditingTest(false); setEditingHint(false);
     if (!taskId) { setLoading(false); return () => controller.abort(); }
     setLoading(true);
     getTask(taskId, controller.signal).then(task => {
       if (controller.signal.aborted) return;
       setArchived(task.is_archived);
+      setOrigin(task);
       setPublicationStarted((task.publication_round ?? 0) > 0);
       const data: TaskInput = { python_version: task.python_version ?? "3.13", time_limit_seconds: task.time_limit_seconds ?? 2, memory_limit_mb: task.memory_limit_mb ?? 256, title: task.title, topic: task.topic, description: task.description, theory: task.theory ?? "", instructions: task.instructions ?? "", starter_code: task.starter_code ?? "", difficulty: task.difficulty,
         task_type: task.task_type, status: task.status, estimated_time_minutes: task.estimated_time_minutes };
@@ -159,20 +175,26 @@ export default function TaskFormPage() {
       <div className="editor-heading">
         <nav className="editor-breadcrumb" aria-label="Ścieżka zadania"><Link to="/teacher/tasks" aria-label="Wróć do listy zadań">Zadania</Link><span>/ {taskId ? STATUSES[form.status as keyof typeof STATUSES] : "Nowe zadanie"}</span></nav>
         <div className="editor-title-row"><h1>{taskId ? original?.title || "Edycja zadania" : "Utwórz zadanie"}</h1><span className={`user-badge ${!archived && form.status === "READY" ? "status-active" : "task-draft"}`}>{archived ? "Zarchiwizowane" : STATUSES[form.status as keyof typeof STATUSES]}</span></div>
-        <p className="editor-save-note">{saving ? "Zapisywanie zmian…" : (taskId ? "Edytuj dane zadania" : "Nowa wersja robocza · Uzupełnij informacje i zapisz zadanie")}</p>
+        <p className="editor-save-note">{taskId ? "Edytuj dane zadania" : "Nowa wersja robocza · Uzupełnij informacje i zapisz zadanie"}</p>
         {taskId && <Link className="teacher-open-link" to={`/teacher/tasks/${taskId}/submissions`}>Rozwiązania uczniów</Link>}
+        {origin && <TaskOrigin task={origin} />}
       </div>
-      <div className="editor-header-actions"><PlaceholderButton icon="Eye">Podgląd</PlaceholderButton>
+      <div className="editor-header-actions"><button type="button" className="admin-button" disabled={loading || saving || Boolean(loadError)} onClick={() => setPreviewing(true)}><EditorIcon name="Eye" />Podgląd</button>
+        {taskId && <CopyTaskButton taskId={Number(taskId)} disabled={loading || saving || Boolean(loadError) || hasUnsavedChanges || editingTest || editingHint}
+          disabledReason={hasUnsavedChanges || editingTest || editingHint ? "Najpierw zapisz zmiany i zakończ edycję testu lub podpowiedzi, aby skopiować aktualną treść." : undefined} />}
         <button type="button" className="admin-button primary" disabled={!taskId || loading || saving || Boolean(loadError)} title={!taskId ? "Najpierw zapisz zadanie" : undefined} onClick={() => setAssigning(true)}><EditorIcon name="Send" />Przypisz zadanie</button>
         {archived ? <button className="admin-button primary" type="button" disabled={saving} onClick={restore}>{saving ? "Przywracanie…" : "Przywróć"}</button>
           : <button className="admin-button primary" form="task-basics-form" disabled={saving || readOnly || loading || Boolean(loadError)} type="submit"><EditorIcon name="Save" />{saving ? "Zapisywanie…" : taskId ? "Zapisz zmiany" : "Utwórz zadanie"}</button>}
       </div>
     </div>
     {loading ? <p role="status" className="admin-card admin-state">Ładowanie zadania…</p>
-      : loadError ? <div role="alert" className="admin-card admin-state"><p>{loadError}</p><button className="admin-button" onClick={() => setAttempt(value => value + 1)}>Spróbuj ponownie</button></div>
+      : loadError ? <Notice variant="error"><p>{loadError}</p><button className="admin-button" onClick={() => setAttempt(value => value + 1)}>Spróbuj ponownie</button></Notice>
       : <>
-        {error && <p role="alert" className="error-message">{error}</p>}{success && <p role="status" className="task-save-success">{success}</p>}
-        {archived && <p className="editor-archive-notice">Tylko do odczytu. Przywróć zadanie, aby ponownie je edytować.</p>}
+        {saving && <Notice variant="saving">Zapisywanie zmian…</Notice>}
+        {!saving && showUnsavedChanges && <Notice variant="warning">Niezapisane zmiany. Zapisz formularz zadania i zakończ edycję testu lub podpowiedzi.</Notice>}
+        {error && <Notice variant="error">{error}</Notice>}{success && <Notice variant="success">{success}</Notice>}
+        {location.state?.taskCopied && <Notice variant="success">Utworzono niezależną kopię jako wersję roboczą. Możesz ją teraz dostosować.</Notice>}
+        {archived && <Notice variant="info" live={false}>Tylko do odczytu. Przywróć zadanie, aby ponownie je edytować.</Notice>}
         <div className="editor-columns">
           <div className="editor-main-column">
             <form id="task-basics-form" className="admin-card editor-card" onSubmit={submit} noValidate aria-busy={saving}>
@@ -185,15 +207,16 @@ export default function TaskFormPage() {
                   {select("difficulty", "Poziom trudności", DIFFICULTIES)}{select("task_type", "Typ zadania", TASK_TYPES)}
                   <label>Przewidywany czas (minuty)<input type="number" min={1} max={2147483647} step={1} placeholder="np. 20" value={form.estimated_time_minutes} onChange={event => change("estimated_time_minutes", event.target.value)} /></label>
                 </div>
-                <label>Krótki opis<textarea rows={3} placeholder="Dodaj krótki opis zadania" value={form.description} onChange={event => change("description", event.target.value)} /></label>
+                <label>Krótki opis<textarea aria-describedby="task-education-markdown-help" rows={3} placeholder="Dodaj krótki opis zadania" value={form.description} onChange={event => change("description", event.target.value)} /></label>
                 <div className="editor-basics-footer">{select("status", "Status", Object.fromEntries(Object.entries(STATUSES).filter(([key]) => ["DRAFT", "READY", form.status].includes(key))))}<Link className="admin-button" to="/teacher/tasks">Anuluj</Link></div>
               </fieldset>
             </form>
             <section className="admin-card editor-card" aria-label="Treści edukacyjne">
               <div className="editor-section-heading"><div><h2>Treści edukacyjne</h2><p>Teoria i szczegółowe wymagania zadania</p></div></div>
               <fieldset disabled={saving || readOnly}>
-                <label>Krótka teoria<textarea form="task-basics-form" rows={4} value={form.theory} onChange={event => change("theory", event.target.value)} /></label>
-                <label>Treść zadania<textarea form="task-basics-form" rows={5} placeholder="Dodaj polecenie i szczegółowe wymagania zadania" value={form.instructions} onChange={event => change("instructions", event.target.value)} /></label>
+                <label>Krótka teoria<textarea aria-describedby="task-education-markdown-help" form="task-basics-form" rows={4} value={form.theory} onChange={event => change("theory", event.target.value)} /></label>
+                <label>Treść zadania<textarea aria-describedby="task-education-markdown-help" form="task-basics-form" rows={5} placeholder="Dodaj polecenie i szczegółowe wymagania zadania" value={form.instructions} onChange={event => change("instructions", event.target.value)} /></label>
+                <TaskMarkdownHelp id="task-education-markdown-help" />
               </fieldset>
             </section>
             <section className="admin-card editor-card" aria-label="Kod startowy">
@@ -203,11 +226,11 @@ export default function TaskFormPage() {
               </Suspense>
             </section>
             <TaskTests key={taskId || "new"} taskId={taskId} readOnly={saving || readOnly} onDraftChange={setDraftTests} onEditingChange={setEditingTest} onReadinessChange={setTestCount} />
-            <TaskHints key={`hints-${taskId || "new"}`} taskId={taskId} readOnly={saving || readOnly} onDraftChange={setDraftHints} onEditingChange={setEditingHint} />
+            <TaskHints key={`hints-${taskId || "new"}`} taskId={taskId} readOnly={saving || readOnly} onDraftChange={setDraftHints} onEditingChange={setEditingHint} onPreviewChange={setPreviewHints} />
           </div>
           <aside className="editor-settings-column" aria-label="Ustawienia zadania"><TaskSettingsPlaceholders instructions={form.instructions} testCount={testCount} execution={<section className="admin-card editor-card" aria-label="Ustawienia wykonania">
             <h2>Ustawienia wykonania</h2>
-            {environmentError && <p role="alert">{environmentError}<button type="button" onClick={() => setAttempt(value => value + 1)}>Spróbuj ponownie</button></p>}
+            {environmentError && <Notice variant="error">{environmentError}<button type="button" onClick={() => setAttempt(value => value + 1)}>Spróbuj ponownie</button></Notice>}
             <fieldset disabled={saving || readOnly}>
               <label>Środowisko<select form="task-basics-form" value={form.python_version} onChange={event => change("python_version", event.target.value)}>
                 {!environments.includes(form.python_version) && <option value={form.python_version}>Python {form.python_version}</option>}
@@ -219,13 +242,14 @@ export default function TaskFormPage() {
           </section>} publicationAvailable={Boolean(taskId)} publicationActions={taskId && <>
             <p>{STATUSES[form.status as keyof typeof STATUSES]}</p>
             {publicationLocked && <p>Treść jest tylko do odczytu.{form.status === "PUBLISHED" && " Wycofaj zadanie do edycji przed wprowadzeniem zmian."}</p>}
-            {hasUnsavedChanges && !publicationLocked && <p>Zapisz zmiany przed zgłoszeniem do publikacji.</p>}
+            {hasUnsavedChanges && !publicationLocked && <Notice variant="warning" live={false}>Zapisz zmiany przed zgłoszeniem do publikacji.</Notice>}
             {!archived && !["PENDING_TEACHER_REVIEW", "PENDING_ADMIN_REVIEW"].includes(form.status) && <button className="admin-button primary" type="button" disabled={saving || hasUnsavedChanges || (form.status !== "PUBLISHED" && !publicationReady) || !["READY", "CHANGES_REQUESTED_BY_TEACHER", "CHANGES_REQUESTED_BY_ADMIN", "PUBLISHED"].includes(form.status)} onClick={changePublication}>
               <EditorIcon name="Send" />{form.status === "PUBLISHED" ? "Wycofaj do edycji" : "Zgłoś do publikacji"}
             </button>}
           </>} publicationHistory={taskId && publicationStarted ? <AuthorPublicationHistory taskId={taskId} revision={attempt} /> : undefined} onArchive={taskId && !archived ? archive : undefined} busy={saving} archiving={archiving} /></aside>
         </div>
         {taskId && assigning && <TaskAssignments key={`assignments-${taskId}`} taskId={taskId} available={!saving && !archived && ["READY", "PUBLISHED"].includes(original?.status ?? "")} onClose={() => setAssigning(false)} />}
+        {previewing && <TaskPreviewDialog task={form} hints={previewHints} onClose={() => setPreviewing(false)} />}
       </>}
   </div>;
 }

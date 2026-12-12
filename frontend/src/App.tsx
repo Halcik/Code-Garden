@@ -7,6 +7,7 @@ import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom";
 import { ProtectedRoute, PublicRoute } from "./auth/RouteGuards";
 import StudentTasksPage, { StudentLayout } from "./pages/StudentTasksPage";
 import StudentTaskPage from "./pages/StudentTaskPage";
+import StudentHistoryPage from "./pages/StudentHistoryPage";
 import AdminUsersPage from "./pages/AdminUsersPage";
 import TeacherTasksPage, { TeacherLayout } from "./pages/TeacherTasksPage";
 import TeacherGroupsPage from "./pages/TeacherGroupsPage";
@@ -32,6 +33,8 @@ export default function App() {
                 <Route index element={<Navigate to="tasks" replace />} />
                 <Route path="tasks" element={<StudentTasksPage />} />
                 <Route path="tasks/:taskId" element={<StudentTaskPage />} />
+                <Route path="tasks/history" element={<StudentHistoryPage />} />
+                <Route path="history" element={<Navigate to="/student/tasks/history" replace />} />
                 <Route path="groups" element={<StudentGroupsPage />} />
                 <Route path="groups/:groupId" element={<StudentGroupsPage />} />
               </Route>

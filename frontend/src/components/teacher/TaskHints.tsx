@@ -1,3 +1,4 @@
+import Notice from "../Notice";
 import { useEffect, useRef, useState } from "react";
 import type { FormEvent } from "react";
 import { DndContext, closestCenter } from "@dnd-kit/core";
@@ -18,9 +19,8 @@ function HintRow({ hint, disabled, edit, remove }: { hint: TaskHint; disabled: b
     <button type="button" className="admin-text-button" disabled={disabled} onClick={edit}>Edytuj</button><button type="button" className="admin-text-button" disabled={disabled} onClick={remove}>Usuń</button>
   </div>;
 }
-function HintForm({ initial, busy, save, close }: { initial: TaskHint | null; busy: boolean; save: (data: HintInput) => void; close: () => void }) {
-  const [title, setTitle] = useState(initial?.title || "");
-  const [content, setContent] = useState(initial?.content || "");
+function HintForm({ initial, value, onChange, busy, save, close }: { initial: TaskHint | null; value: HintInput; onChange: (value: HintInput) => void; busy: boolean; save: (data: HintInput) => void; close: () => void }) {
+  const { title, content } = value;
   const [error, setError] = useState("");
   const first = useRef<HTMLInputElement>(null);
   useEffect(() => { first.current?.focus(); }, []);
@@ -31,15 +31,17 @@ function HintForm({ initial, busy, save, close }: { initial: TaskHint | null; bu
   }
   return <form onSubmit={submit} className="test-case-form" aria-label={initial ? "Edycja podpowiedzi" : "Nowa podpowiedź"}>
     <h3>{initial ? "Edytuj podpowiedź" : "Nowa podpowiedź"}</h3>
-    {error && <p role="alert" className="error-message">{error}</p>}
+    {error && <Notice variant="error">{error}</Notice>}
     <fieldset disabled={busy}>
-      <label>Tytuł<input ref={first} maxLength={200} required value={title} onChange={e => setTitle(e.target.value)} /></label>
-      <label>Treść podpowiedzi<textarea rows={4} required value={content} onChange={e => setContent(e.target.value)} /></label>
+      <label>Tytuł<input ref={first} maxLength={200} required value={title} onChange={e => onChange({ ...value, title: e.target.value })} /></label>
+      <label>Treść podpowiedzi<textarea rows={4} required value={content} onChange={e => onChange({ ...value, content: e.target.value })} /></label>
       <div className="test-form-actions"><button className="admin-button primary" type="submit">{busy ? "Zapisywanie…" : "Zapisz podpowiedź"}</button><button className="admin-button" type="button" onClick={close}>Anuluj</button></div>
     </fieldset>
   </form>;
 }
-export default function TaskHints({ taskId, readOnly, onDraftChange, onEditingChange }: { taskId?: string; readOnly: boolean; onDraftChange?: (items: HintInput[]) => void; onEditingChange?: (editing: boolean) => void }) {
+export type HintPreviewState = { items: HintInput[]; loading: boolean; failed: boolean };
+
+export default function TaskHints({ taskId, readOnly, onDraftChange, onEditingChange, onPreviewChange }: { taskId?: string; readOnly: boolean; onDraftChange?: (items: HintInput[]) => void; onEditingChange?: (editing: boolean) => void; onPreviewChange?: (state: HintPreviewState) => void }) {
   const { retrySession } = useAuth();
   const [hints, setHints] = useState<TaskHint[]>([]);
   const [loading, setLoading] = useState(Boolean(taskId));
@@ -47,10 +49,21 @@ export default function TaskHints({ taskId, readOnly, onDraftChange, onEditingCh
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const [editing, setEditing] = useState<TaskHint | null | undefined>();
+  const [hintDraft, setHintDraft] = useState<HintInput>({ title: "", content: "" });
   const [attempt, setAttempt] = useState(0);
   const lock = useRef(false);
   const generation = useRef(0);
   const sensors = useListSensors();
+  useEffect(() => {
+    const items = hints.map(({ id, title, content }) =>
+      !readOnly && editing?.id === id ? { ...hintDraft } : { title, content });
+    if (!readOnly && editing === null) items.push({ ...hintDraft });
+    onPreviewChange?.({ items, loading: loading || busy, failed });
+  }, [hints, editing, hintDraft, readOnly, loading, busy, failed, onPreviewChange]);
+  function editHint(hint: TaskHint | null) {
+    setHintDraft({ title: hint?.title ?? "", content: hint?.content ?? "" });
+    setEditing(hint);
+  }
   function changeDraft(items: TaskHint[]) {
     setHints(items);
     onDraftChange?.(items.map(({ title, content }) => ({ title, content })));
@@ -101,14 +114,15 @@ export default function TaskHints({ taskId, readOnly, onDraftChange, onEditingCh
   }
   const disabled = readOnly || busy || loading || failed;
   return <section className="admin-card editor-card" aria-label="Podpowiedzi" aria-busy={busy || loading}>
-    <div className="editor-section-heading"><div><h2>Podpowiedzi</h2><p>Ułóż podpowiedzi od ogólnego kierunku do niemal gotowego rozwiązania</p></div><button type="button" className="admin-button" disabled={disabled || editing !== undefined} onClick={() => setEditing(null)}><EditorIcon name="Plus" />Dodaj podpowiedź</button></div>
+    <div className="editor-section-heading"><div><h2>Podpowiedzi</h2><p>Ułóż podpowiedzi od ogólnego kierunku do niemal gotowego rozwiązania</p></div><button type="button" className="admin-button" disabled={disabled || editing !== undefined} onClick={() => editHint(null)}><EditorIcon name="Plus" />Dodaj podpowiedź</button></div>
     {!taskId && <p>Wpisy zostaną zapisane razem z zadaniem.</p>}
     {loading && <p role="status">Ładowanie podpowiedzi…</p>}
-    {error && <p role="alert" className="error-message">{error}</p>}
+    {busy && <Notice variant="saving">Zapisywanie zmian w podpowiedziach…</Notice>}
+    {error && <Notice variant="error">{error}</Notice>}
     {failed && <button type="button" className="admin-button" onClick={() => setAttempt(n => n + 1)}>Odśwież podpowiedzi</button>}
-    {editing !== undefined && !readOnly && <HintForm key={editing?.id ?? "new"} initial={editing} busy={busy || loading || failed} close={() => setEditing(undefined)} save={data => { if (!taskId) { draft.save(data, editing); setEditing(undefined); } else void mutate(() => hintRequest(taskId, editing ? `/${editing.id}` : "", editing ? "PATCH" : "POST", data)); }} />}
+    {editing !== undefined && !readOnly && <HintForm key={editing?.id ?? "new"} initial={editing} value={hintDraft} onChange={setHintDraft} busy={busy || loading || failed} close={() => setEditing(undefined)} save={data => { if (!taskId) { draft.save(data, editing); setEditing(undefined); } else void mutate(() => hintRequest(taskId, editing ? `/${editing.id}` : "", editing ? "PATCH" : "POST", data)); }} />}
     <div className="editor-note"><strong>Wskazówki dotyczące podpowiedzi</strong><p>Używaj podpowiedzi kierunkowych do ogólnego podejścia, podpowiedzi ze schematem do kluczowej logiki oraz szczegółowych podpowiedzi do kroków implementacji.</p></div>
     {!loading && !failed && !hints.length && <p>Brak podpowiedzi. Dodaj pierwszą podpowiedź.</p>}
-    <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={drop}><SortableContext items={hints.map(t => t.id)} strategy={verticalListSortingStrategy}><div className="editor-example-list">{hints.map(hint => <HintRow key={hint.id} hint={hint} disabled={disabled || editing !== undefined} edit={() => setEditing(hint)} remove={() => { if (window.confirm(`Usunąć podpowiedź „${hint.title}”?`)) { if (!taskId) draft.remove(hint.id); else void mutate(() => hintRequest(taskId, `/${hint.id}`, "DELETE")); } }} />)}</div></SortableContext></DndContext>
+    <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={drop}><SortableContext items={hints.map(t => t.id)} strategy={verticalListSortingStrategy}><div className="editor-example-list">{hints.map(hint => <HintRow key={hint.id} hint={hint} disabled={disabled || editing !== undefined} edit={() => editHint(hint)} remove={() => { if (window.confirm(`Usunąć podpowiedź „${hint.title}”?`)) { if (!taskId) draft.remove(hint.id); else void mutate(() => hintRequest(taskId, `/${hint.id}`, "DELETE")); } }} />)}</div></SortableContext></DndContext>
   </section>;
 }

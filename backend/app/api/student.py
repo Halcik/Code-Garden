@@ -3,8 +3,8 @@ from copy import deepcopy
 from types import SimpleNamespace
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Response
-from sqlalchemy import select
-from sqlalchemy.orm import Session
+from sqlalchemy import select, func
+from sqlalchemy.orm import Session, load_only
 
 from app.api.dependencies import check_origin, require_role, get_current_user
 from app.api.execution_limits import execution_admission
@@ -17,7 +17,8 @@ from app.models.task import Task, TaskDifficulty, TaskHint, TaskStatus, TaskType
 from app.schemas.solution_check import CheckRequest, CheckResponse
 from app.services.solution_check import check_solution
 from app.models.user import UserRole, User
-from app.models.solution import SolutionDraft, DraftUsedHint, Submission, SubmissionUsedHint
+from app.models.solution import SolutionDraft, DraftUsedHint, Submission, SubmissionUsedHint, SolutionTestResult
+from app.services.reviews import review_map
 from app.schemas.solution import DraftWrite, SubmitRequest
 from app.services import solutions
 from sqlalchemy.dialects.postgresql import insert
@@ -38,6 +39,40 @@ def visible_student_tasks(student_id: int | None = None):
     assigned = select(TaskAssignment.id).where(
         TaskAssignment.task_id == Task.id, TaskAssignment.student_id == student_id).exists()
     return [Task.is_archived.is_(False), Task.status != TaskStatus.DRAFT, assigned]
+
+
+@router.get("/submissions")
+def student_submission_history(response: Response, limit: int = Query(24, ge=1, le=100),
+        offset: int = Query(0, ge=0), db: Session = Depends(get_db), user: User = Depends(get_current_user)):
+    # History is an ownership grant only. It never calls draft_for or grants work access.
+    response.headers["Cache-Control"] = "no-store"
+    rows = db.execute(select(Submission, Task.title).join(Task).options(load_only(
+        Submission.id, Submission.task_id, Submission.version, Submission.submitted_at,
+        Submission.summary, Submission.reviewer_teacher_id, Submission.is_catalog_submission))
+        .where(Submission.student_id == user.id)
+        .order_by(Submission.submitted_at.desc(), Submission.id.desc()).limit(limit).offset(offset)).all()
+    reviews = review_map(db, [row.id for row, _ in rows])
+    return dict(items=[dict(**solutions.public_submission(row, reviews.get(row.id)),
+                           task_id=row.task_id, title=title) for row, title in rows],
+                total=db.scalar(select(func.count()).select_from(Submission).where(Submission.student_id == user.id)),
+                limit=limit, offset=offset)
+
+
+@router.get("/submissions/{submission_id}")
+def student_submission_detail(submission_id: int, response: Response,
+        db: Session = Depends(get_db), user: User = Depends(get_current_user)):
+    response.headers["Cache-Control"] = "no-store"
+    row = db.scalar(select(Submission).where(Submission.id == submission_id, Submission.student_id == user.id))
+    if row is None:
+        raise HTTPException(404, "Submission not found")
+    reviews = review_map(db, [row.id])
+    results = db.scalars(select(SolutionTestResult).where(SolutionTestResult.submission_id == row.id)
+        .order_by(SolutionTestResult.number)).all()
+    hints = db.scalars(select(SubmissionUsedHint).where(SubmissionUsedHint.submission_id == row.id)
+        .order_by(SubmissionUsedHint.reveal_order)).all()
+    return dict(**solutions.public_submission(row, reviews.get(row.id)), task_id=row.task_id,
+        source_code=row.source_code, test_results=[r.student_result for r in results],
+        used_hints=[dict(hint_id=h.hint_id, reveal_order=h.reveal_order, revealed_at=h.revealed_at) for h in hints])
 
 
 @router.get("/tasks", response_model=StudentTaskList)

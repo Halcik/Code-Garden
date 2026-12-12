@@ -1,3 +1,4 @@
+import Notice from "../components/Notice";
 import { useEffect, useState } from "react";
 import AdminNavigation from "../components/admin/AdminNavigation";
 import type { User } from "../api/auth";
@@ -144,11 +145,11 @@ export default function AdminUsersPage() {
           </select></label>
           <button className="admin-button" type="button" disabled={busy || listLoading} onClick={() => setRevision(value => value + 1)}>Odśwież listę</button>
         </section>
-        <div className="admin-feedback" aria-live="polite">{feedback && <p className="success-message" role="status">{feedback}</p>}</div>
+        <div className="admin-feedback" aria-live="polite">{feedback && <Notice variant="success">{feedback}</Notice>}</div>
         <div className="admin-user-columns">
           <section className="admin-card users-list" aria-labelledby="users-title" aria-busy={listLoading}>
             <header className="users-list-heading"><h2 id="users-title">Użytkownicy</h2><p className="muted">{listLoading ? "Pobieranie listy…" : `Liczba wyników: ${list?.total ?? 0}`}</p></header>
-            {listLoading ? <p className="admin-state" role="status">Ładowanie użytkowników…</p> : listError ? <div className="admin-state"><p role="alert">{listError}</p><button className="admin-button" type="button" onClick={() => setRevision(value => value + 1)}>Spróbuj ponownie</button></div>
+            {listLoading ? <p className="admin-state" role="status">Ładowanie użytkowników…</p> : listError ? <div className="admin-state"><Notice variant="error">{listError}</Notice><button className="admin-button" type="button" onClick={() => setRevision(value => value + 1)}>Spróbuj ponownie</button></div>
               : !list?.items.length ? <p className="admin-state">Brak użytkowników pasujących do filtrów.</p> : <>
                 <div className="users-table-scroll"><table className="users-table"><thead><tr><th scope="col">Login</th><th scope="col">E-mail</th><th scope="col">Rola</th><th scope="col">Status</th><th scope="col">Akcje</th></tr></thead>
                   <tbody>{list.items.map(user => <tr key={user.id} className={selectedId === user.id ? "selected" : ""}>
@@ -169,13 +170,13 @@ export default function AdminUsersPage() {
             {selectedId !== null && <button className="admin-text-button" type="button" disabled={busy}
               onClick={() => selectUser(null)}>Zamknij szczegóły</button>}
             {detailLoading ? <div className="admin-card admin-state" role="status">Ładowanie danych konta…</div>
-              : detailError ? <div className="admin-card admin-state"><p role="alert">{detailError}</p><button className="admin-button" type="button" onClick={() => setDetailAttempt(value => value + 1)}>Spróbuj ponownie</button></div>
+              : detailError ? <div className="admin-card admin-state"><Notice variant="error">{detailError}</Notice><button className="admin-button" type="button" onClick={() => setDetailAttempt(value => value + 1)}>Spróbuj ponownie</button></div>
                 : selectedUser ? <UserDetail user={selectedUser} actorId={actor!.id} busy={busy}
                   onSave={data => mutate(() => updateUser(selectedUser.id, data), "Dane konta zostały zapisane.")}
                   onAction={action => mutate(() => changeUserStatus(selectedUser.id, action), ACTION_MESSAGES[action])} />
                   : <section className="admin-card admin-state"><h2>Szczegóły użytkownika</h2><p>Wybierz „Otwórz” przy koncie na liście, aby zobaczyć dane i dostępne akcje.</p></section>}
-            {busy && <p role="status">Zapisywanie zmian…</p>}
-            {actionError && <p className="error-message" role="alert">{actionError}</p>}
+            {busy && <Notice variant="saving">Zapisywanie zmian…</Notice>}
+            {actionError && <Notice variant="error">{actionError}</Notice>}
           </aside>
         </div>
       </main>

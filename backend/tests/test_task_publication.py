@@ -126,9 +126,9 @@ def test_task_tab_counts_respect_search_and_access_but_not_active_tab_or_page(cl
             task = Task(title="Counted tasks " + name, topic="Counts", difficulty="EASY", task_type="STANDARD",
                 instructions="Print", status=status, is_archived=archived, author_id=people[owner])
             db.add(task); db.flush(); tasks[name] = task.id
-        for name, group in [("ready", None), ("ready", 98765), ("foreign_public", None)]:
+        for name, group in [("ready", None), ("ready", people["a_group"]), ("foreign_public", None)]:
             db.add(TaskAssignment(task_id=tasks[name], student_id=people["student"],
-                assigned_by_teacher_id=people["author"], source_group_id=group))
+                assigned_by_teacher_id=people["author"], group_id=group))
         db.commit()
     login(client, people, "author")
     path = "/teacher/tasks?view=all&q=Counted%20tasks&limit=1"
@@ -544,7 +544,7 @@ def test_withdrawn_foreign_task_still_allows_managing_own_assignment_sources(cli
     rows = client.get(base + "/assignments")
     assert rows.status_code == 200
     assert len(rows.json()) == 2
-    assert {row["source_group_id"] for row in rows.json()} == {None, people["b_group"]}
+    assert {row["group_id"] for row in rows.json()} == {None, people["b_group"]}
     assert client.delete(base + f"/assignments/{other['id']}").status_code == 404
     assert client.delete(base + f"/assignments/{direct.json()['id']}").status_code == 204
     # A remaining group source keeps the task discoverable.

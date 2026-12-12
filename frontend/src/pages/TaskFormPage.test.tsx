@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 import TaskFormPage from "./TaskFormPage";
 import { apiFetch } from "../api/client";
@@ -18,8 +18,8 @@ vi.mock("../auth/AuthProvider", () => ({ useAuth: () => auth }));
 vi.mock("../theme/ThemeProvider", () => ({ useTheme: () => ({ theme: theme.value }) }));
 vi.mock("@monaco-editor/react", () => ({
   loader: { config: vi.fn() },
-  default: (props: { value: string; onChange: (value: string) => void; theme: string; options: { readOnly: boolean } }) =>
-    <textarea aria-label="Kod startowy Python" data-theme={props.theme} readOnly={props.options.readOnly}
+  default: (props: { value: string; onChange: (value: string) => void; theme: string; options: { readOnly: boolean; ariaLabel: string } }) =>
+    <textarea aria-label={props.options.ariaLabel} data-theme={props.theme} readOnly={props.options.readOnly}
       value={props.value} onChange={event => props.onChange(event.target.value)} />,
 }));
 vi.mock("monaco-editor/editor/editor.worker?worker", () => ({ default: class {} }));
@@ -114,6 +114,83 @@ it("requires saving a new task before opening assignments", () => {
   open();
   expect((screen.getByRole("button", { name: "Przypisz zadanie" }) as HTMLButtonElement).disabled).toBe(true);
 });
+
+it("shows original attribution and requires saving changes before copying", async () => {
+  vi.mocked(apiFetch).mockImplementation(async () => Response.json({ ...task, source_task_id: 3,
+    source_author_id: 99, source_author_login: "PierwotnyAutor" }));
+  open(true); await screen.findByLabelText("Tytuł");
+  expect(screen.getByText("Adaptacja zadania #3. Pierwotny autor: PierwotnyAutor.")).toBeTruthy();
+  expect((screen.getByRole("button", { name: "Utwórz kopię" }) as HTMLButtonElement).disabled).toBe(false);
+  fireEvent.change(screen.getByLabelText("Treść zadania"), { target: { value: "Niezapisane zmiany" } });
+  const copy = screen.getByRole("button", { name: "Utwórz kopię" }) as HTMLButtonElement;
+  expect(copy.disabled).toBe(true); expect(copy.title).toContain("Najpierw zapisz zmiany");
+});
+
+it.each([false, true])("previews unsaved form content and returns to editing without a request (edit=%s)", async editing => {
+  open(editing);
+  if (editing) await screen.findByLabelText("Tytuł");
+  else fill();
+  const content = {
+    title: "Niezapisany tytuł", description: "## Cel zadania\n\nTo **ważne**.",
+    instructions: "- Użyj `len()`\n- Wypisz wynik\n\n```python\nprint(42)\n```",
+    theory: "### Teoria Markdown\n\nPamiętaj o **wcięciach**.",
+  };
+  for (const [label, value] of [["Tytuł", content.title], ["Krótki opis", content.description], ["Treść zadania", content.instructions], ["Krótka teoria", content.theory]])
+    fireEvent.change(screen.getByLabelText(label), { target: { value } });
+  const source = "for i in range(3):\n    print(i)";
+  fireEvent.change(await screen.findByLabelText("Kod startowy Python"), { target: { value: source } });
+  const before = vi.mocked(apiFetch).mock.calls.length;
+  const preview = screen.getByRole("button", { name: "Podgląd" });
+  preview.focus(); fireEvent.click(preview);
+  const dialog = screen.getByRole("dialog", { name: "Podgląd zadania" });
+  expect(within(dialog).getByRole("heading", { name: content.title })).toBeTruthy();
+  expect(within(dialog).getByRole("heading", { name: "Cel zadania" })).toBeTruthy();
+  expect(within(dialog).getByText("ważne").tagName).toBe("STRONG");
+  expect(within(dialog).getByText("len()").tagName).toBe("CODE");
+  expect(within(dialog).getByText("print(42)").closest("pre")).toBeTruthy();
+  expect(within(dialog).getByRole("heading", { name: "Teoria Markdown" })).toBeTruthy();
+  expect(within(dialog).getByRole("heading", { name: "Testy automatyczne" })).toBeTruthy();
+  expect(within(dialog).getByRole("heading", { name: "Wynik uruchomienia" })).toBeTruthy();
+  expect(within(dialog).getByRole("region", { name: "Podpowiedzi" })).toBeTruthy();
+  expect((within(dialog).getByRole("textbox", { name: "Dane wejściowe" }) as HTMLTextAreaElement).readOnly).toBe(true);
+  for (const name of ["Zapisz wersję roboczą", "Wyślij rozwiązanie", "Uruchom kod", "Sprawdź rozwiązanie"])
+    expect((within(dialog).getByRole("button", { name }) as HTMLButtonElement).disabled).toBe(true);
+  const code = await within(dialog).findByRole("textbox", { name: "Kod startowy w podglądzie" }) as HTMLTextAreaElement;
+  expect(code.readOnly).toBe(true); expect(code.value).toBe(source);
+  expect(document.body.style.overflow).toBe("hidden");
+  expect(vi.mocked(apiFetch).mock.calls.length).toBe(before);
+  fireEvent.click(within(dialog).getByRole("button", { name: "Zamknij podgląd" }));
+  expect(screen.queryByRole("dialog")).toBeNull();
+  expect(document.activeElement).toBe(preview);
+  expect((screen.getByLabelText("Treść zadania") as HTMLTextAreaElement).value).toBe(content.instructions);
+  expect((screen.getByLabelText("Kod startowy Python") as HTMLTextAreaElement).value).toBe(source);
+  fireEvent.change(screen.getByLabelText("Tytuł"), { target: { value: "Kolejna zmiana" } });
+  fireEvent.click(preview);
+  expect(within(screen.getByRole("dialog")).getByRole("heading", { name: "Kolejna zmiana" })).toBeTruthy();
+  fireEvent(screen.getByRole("dialog"), new Event("cancel", { bubbles: true, cancelable: true }));
+  expect(screen.queryByRole("dialog")).toBeNull();
+  expect(vi.mocked(apiFetch).mock.calls.length).toBe(before);
+});
+
+it("previews an incomplete new task without requiring validation", () => {
+  open();
+  fireEvent.click(screen.getByRole("button", { name: "Podgląd" }));
+  const preview = within(screen.getByRole("dialog"));
+  expect(preview.getByRole("heading", { name: "Zadanie bez tytułu" })).toBeTruthy();
+  expect(preview.getByText("Brak opisu zadania.")).toBeTruthy();
+  expect(preview.getByText("Do tego zadania nie dodano teorii.")).toBeTruthy();
+  expect(apiFetch).not.toHaveBeenCalled();
+});
+
+it("keeps preview available for published tasks after loading", async () => {
+  vi.mocked(apiFetch).mockImplementation(async path => Response.json(path.startsWith("/publication/")
+    ? { history: [] } : { ...task, status: "PUBLISHED", instructions: "## Zapisane polecenie" }));
+  open(true);
+  expect((screen.getByRole("button", { name: "Podgląd" }) as HTMLButtonElement).disabled).toBe(true);
+  await screen.findByLabelText("Tytuł");
+  fireEvent.click(screen.getByRole("button", { name: "Podgląd" }));
+  expect(within(screen.getByRole("dialog")).getByRole("heading", { name: "Zapisane polecenie" })).toBeTruthy();
+});
 it("creates a task, trims fields and returns to the list", async () => {
   open(); expect((screen.getByLabelText("Tytuł") as HTMLInputElement).value).toBe(""); fill();
   fireEvent.click(screen.getByRole("button", { name: "Utwórz zadanie" }));
@@ -121,6 +198,32 @@ it("creates a task, trims fields and returns to the list", async () => {
   const [path, options] = vi.mocked(apiFetch).mock.calls[0];
   expect(path).toBe("/teacher/tasks"); expect(options?.method).toBe("POST");
   expect(JSON.parse(options!.body as string)).toEqual({ python_version: "3.13", time_limit_seconds: 2, memory_limit_mb: 256, title: "Nowe zadanie", topic: "Python", description: "", theory: "", instructions: "", starter_code: "", difficulty: "EASY", task_type: "STANDARD", status: "DRAFT", estimated_time_minutes: null, tests: [], hints: [] });
+});
+
+it.each([false, true])("preserves raw Markdown when creating or editing a task (edit=%s)", async editing => {
+  const originalMarkdown = "## Stary opis\n\n**Ważne**";
+  vi.mocked(apiFetch).mockImplementation(async () => Response.json({ ...task, description: originalMarkdown,
+    instructions: "- Stary punkt", theory: "Kod `len()`" }));
+  open(editing);
+  if (editing) {
+    await screen.findByLabelText("Tytuł");
+    expect((screen.getByLabelText("Krótki opis") as HTMLTextAreaElement).value).toBe(originalMarkdown);
+    expect((screen.getByLabelText("Treść zadania") as HTMLTextAreaElement).value).toBe("- Stary punkt");
+    expect((screen.getByLabelText("Krótka teoria") as HTMLTextAreaElement).value).toBe("Kod `len()`");
+  } else fill();
+  const markdown = {
+    description: "## Opis\n\n**Ważne**: użyj `len()`.",
+    instructions: "- Pierwszy punkt\n- Drugi punkt\n\n```python\nfor i in range(3):\n    print(i)\n```",
+    theory: "### Teoria\n\n1. Wczytaj dane\n2. Oblicz wynik",
+  };
+  for (const [label, value] of [["Krótki opis", markdown.description], ["Treść zadania", markdown.instructions], ["Krótka teoria", markdown.theory]])
+    fireEvent.change(screen.getByLabelText(label), { target: { value } });
+  fireEvent.click(screen.getByRole("button", { name: editing ? "Zapisz zmiany" : "Utwórz zadanie" }));
+  if (editing) await screen.findByText("Zmiany zostały zapisane.");
+  else await screen.findByText("Lista zadań");
+  const save = vi.mocked(apiFetch).mock.calls.find(([, options]) => options?.method === (editing ? "PATCH" : "POST"));
+  expect(save).toBeTruthy();
+  expect(JSON.parse(save![1]!.body as string)).toMatchObject(markdown);
 });
 it("validates required fields, whitespace and positive integer time", () => {
   open(); fireEvent.click(screen.getByRole("button", { name: "Utwórz zadanie" }));
@@ -135,7 +238,7 @@ it("loads an existing task and patches only changes including clearing time", as
   fireEvent.change(screen.getByLabelText("Tytuł"), { target: { value: "Nowy tytuł" } });
   fireEvent.change(screen.getByLabelText("Przewidywany czas (minuty)"), { target: { value: "" } });
   fireEvent.click(screen.getByRole("button", { name: "Zapisz zmiany" }));
-  expect((await screen.findByRole("status")).textContent).toContain("Zmiany zostały zapisane");
+  expect((await screen.findByText("Zmiany zostały zapisane.")).closest("[role=status]")).toBeTruthy();
   expect(JSON.parse(vi.mocked(apiFetch).mock.calls[1][1]!.body as string)).toEqual({ title: "Nowy tytuł", estimated_time_minutes: null });
 });
 it("blocks duplicate submissions and allows retry after save error", async () => {
@@ -151,6 +254,7 @@ it("blocks duplicate submissions and allows retry after save error", async () =>
 it.each([401, 403, 404, 500])("handles load failure %s and retry", async status => {
   vi.mocked(apiFetch).mockResolvedValueOnce(Response.json({}, { status })); open(true);
   expect(await screen.findByRole("alert")).toBeTruthy(); expect(screen.queryByLabelText("Tytuł")).toBeNull();
+  expect((screen.getByRole("button", { name: "Podgląd" }) as HTMLButtonElement).disabled).toBe(true);
   if ([401, 403].includes(status)) expect(auth.retrySession).toHaveBeenCalledOnce();
   fireEvent.click(screen.getByRole("button", { name: "Spróbuj ponownie" })); await screen.findByLabelText("Tytuł");
 });
@@ -170,7 +274,8 @@ it.each(["light", "dark"])("shows all Figma editor placeholders in %s mode witho
   expect((screen.getByLabelText("Krótka teoria") as HTMLTextAreaElement).disabled).toBe(false);
   expect((screen.getByLabelText("Treść zadania") as HTMLTextAreaElement).disabled).toBe(false);
   expect(screen.queryByRole("button", { name: "Archiwizuj zadanie" })).toBeNull();
-  for (const name of ["Podgląd", "Dodaj podpowiedź", "Wyślij do recenzji publicznej"])
+  expect((screen.getByRole("button", { name: "Podgląd" }) as HTMLButtonElement).disabled).toBe(false);
+  for (const name of ["Dodaj podpowiedź", "Wyślij do recenzji publicznej"])
     expect((screen.getByRole("button", { name }) as HTMLButtonElement).disabled).toBe(true);
   expect(apiFetch).not.toHaveBeenCalled();
   fireEvent.click(screen.getByRole("button", { name: "Utwórz zadanie" }));
@@ -240,7 +345,7 @@ it.each(["light", "dark"])("loads and saves learning content and exact Python wh
   fireEvent.change(screen.getByLabelText("Treść zadania"), { target: { value: "New instructions" } });
   fireEvent.change(editor, { target: { value: code + "# end\n" } });
   fireEvent.click(screen.getByRole("button", { name: "Zapisz zmiany" }));
-  await screen.findByText("Zmiany zostały zapisane.", { selector: "[role=status]" });
+  await screen.findByText("Zmiany zostały zapisane.", { selector: "[role=status] .app-notice__content" });
   expect(JSON.parse(vi.mocked(apiFetch).mock.calls[1][1]!.body as string)).toEqual({
     theory: "New theory", instructions: "New instructions", starter_code: code + "# end\n",
   });
@@ -317,7 +422,7 @@ it("locks content while saving and preserves it after a failed PATCH for retry",
   expect(editor.value).toBe("    pass\n");
   expect((screen.getByLabelText("Treść zadania") as HTMLTextAreaElement).value).toBe("New instructions");
   fireEvent.click(screen.getByRole("button", { name: "Zapisz zmiany" }));
-  await screen.findByText("Zmiany zostały zapisane.", { selector: "[role=status]" });
+  await screen.findByText("Zmiany zostały zapisane.", { selector: "[role=status] .app-notice__content" });
   expect(vi.mocked(apiFetch).mock.calls[2][1]?.body).toBe(vi.mocked(apiFetch).mock.calls[1][1]?.body);
   expect(JSON.parse(vi.mocked(apiFetch).mock.calls[2][1]!.body as string)).toEqual({
     description: "New summary", theory: "New theory", instructions: "New instructions", starter_code: "    pass\n",

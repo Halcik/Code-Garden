@@ -1,3 +1,4 @@
+import Notice from "./Notice";
 import { useState } from "react";
 import { authErrorMessage } from "../api/auth";
 import { useAuth } from "../auth/AuthProvider";
@@ -18,6 +19,7 @@ export default function LogoutButton() {
     <button type="button" onClick={logout} disabled={busy}>
       {busy ? "Wylogowywanie…" : "Wyloguj się"}
     </button>
-    {error && <p role="alert">{error}</p>}
+    {busy && <Notice variant="saving">Wylogowywanie…</Notice>}
+    {error && <Notice variant="error">{error}</Notice>}
   </div>;
 }

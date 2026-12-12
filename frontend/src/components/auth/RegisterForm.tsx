@@ -1,3 +1,4 @@
+import Notice from "../Notice";
 import { useState } from "react";
 import type { FormEvent } from "react";
 import FormField from "./FormField";
@@ -151,9 +152,10 @@ export default function RegisterForm({ onLogin, onRegistered, onBusyChange }: {
       <button className="submit-button" type="submit" disabled={submitting}>
         {submitting ? "Tworzenie konta…" : "Utwórz konto"}
       </button>
-      <p className="form-status form-status-error" role="alert">
+      {submitting && <Notice variant="saving">Tworzenie konta…</Notice>}
+      <Notice variant="error">
         {message}
-      </p>
+      </Notice>
       <p className="auth-alternative">
         Masz już konto?{" "}
         <button className="text-button" type="button" onClick={onLogin} disabled={submitting}>

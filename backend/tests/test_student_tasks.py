@@ -131,6 +131,7 @@ def test_unknown_progress_filter_is_rejected(client, catalog_users):
 @pytest.mark.parametrize("assign_ready", [False, True])
 def test_overdue_count_uses_active_assignments_in_both_views(client, catalog_users, db_engine, assign_ready):
     from app.models.solution import Submission
+    from app.models.group import StudentGroup
 
     topic = f"Overdue assignment regression {assign_ready}"
     past = datetime.now(timezone.utc) - timedelta(days=1)
@@ -138,6 +139,8 @@ def test_overdue_count_uses_active_assignments_in_both_views(client, catalog_use
     with Session(db_engine) as db:
         other = User(login=f"overdue_other_{assign_ready}", role=UserRole.STUDENT, password_hash="unused")
         db.add(other); db.flush()
+        group = StudentGroup(name=topic, teacher_id=catalog_users["TEACHER"])
+        db.add(group); db.flush()
         tasks = {}
         for name, status, archived in [
             ("ready", TaskStatus.READY, False),
@@ -158,7 +161,7 @@ def test_overdue_count_uses_active_assignments_in_both_views(client, catalog_use
             if name == "ready":
                 # Several assignment sources must still count the task once.
                 db.add(TaskAssignment(task_id=task.id, student_id=catalog_users["STUDENT"],
-                    assigned_by_teacher_id=catalog_users["TEACHER"], source_group_id=98765, deadline=past))
+                    assigned_by_teacher_id=catalog_users["TEACHER"], group_id=group.id, deadline=past))
             if name == "completed":
                 db.add(Submission(task_id=task.id, student_id=catalog_users["STUDENT"], version=1,
                     source_code="print(1)", summary={"passed_tests": 0, "failed_tests": 0,

@@ -70,6 +70,26 @@ it("prevents creation from silently discarding an unfinished child form", async 
   expect(screen.getByRole("form", { name: "Nowa podpowiedź" })).toBeTruthy();
 });
 
+it("reveals the current hint form in preview and restores the original after cancellation", async () => {
+  open(); addHint("Direction");
+  const row = screen.getByText("Podpowiedź 1 · Direction").closest(".editor-hint-row") as HTMLElement;
+  fireEvent.click(within(row).getByRole("button", { name: "Edytuj" }));
+  change("Treść podpowiedzi", "Unsubmitted hint content");
+  fireEvent.click(screen.getByRole("button", { name: "Podgląd" }));
+  const preview = within(screen.getByRole("dialog", { name: "Podgląd zadania" }));
+  fireEvent.click(preview.getByRole("button", { name: "Pokaż podpowiedź" }));
+  expect(preview.getByText("Unsubmitted hint content")).toBeTruthy();
+  expect(preview.queryByText("Think")).toBeNull();
+  fireEvent.click(preview.getByRole("button", { name: "Zamknij podgląd" }));
+  fireEvent.click(within(screen.getByRole("form", { name: "Edycja podpowiedzi" })).getByRole("button", { name: "Anuluj" }));
+  fireEvent.click(screen.getByRole("button", { name: "Podgląd" }));
+  const restored = within(screen.getByRole("dialog", { name: "Podgląd zadania" }));
+  fireEvent.click(restored.getByRole("button", { name: "Pokaż podpowiedź" }));
+  expect(restored.getByText("Think")).toBeTruthy();
+  expect(restored.queryByText("Unsubmitted hint content")).toBeNull();
+  expect(apiFetch).not.toHaveBeenCalled();
+});
+
 vi.mock("../api/tasks", async importOriginal => ({
   ...await importOriginal<typeof import("../api/tasks")>(),
   getExecutionEnvironments: async () => ["3.11", "3.12", "3.13", "3.14"],

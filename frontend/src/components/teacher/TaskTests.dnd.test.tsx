@@ -16,7 +16,7 @@ it("sorts through the real keyboard sensor only from the grip and saves one reor
     const top = index * 100;
     return { x: 0, y: top, top, bottom: top + 80, left: 0, right: 500, width: 500, height: 80, toJSON: () => ({}) };
   });
-  const items: TaskTest[] = [1, 2].map(id => ({ id, task_id: 7, position: id, name: `Test ${id}`, test_type: "INPUT_OUTPUT", config: { input_data: "", expected_output: "5" }, is_hidden: false, created_at: "", updated_at: "" }));
+  const items: TaskTest[] = [1, 2].map(id => ({ id, task_id: 7, position: id, name: `Test ${id}`, test_type: "INPUT_OUTPUT", config: { input_data: "", expected_output: "5" }, is_hidden: false }));
   vi.mocked(testRequest).mockResolvedValue(items);
   render(<TaskTests taskId="7" readOnly={false} />);
   const grip = await screen.findByRole("button", { name: "Przenieś test Test 1" });

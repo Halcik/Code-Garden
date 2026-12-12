@@ -1,5 +1,9 @@
+import Notice from "../components/Notice";
 import AdminNavigation from "../components/admin/AdminNavigation";
 import TaskTests from "../components/teacher/TaskTests";
+import TaskMarkdown from "../components/TaskMarkdown";
+import CopyTaskButton from "../components/teacher/CopyTaskButton";
+import TaskOrigin from "../components/teacher/TaskOrigin";
 import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { useAuth } from "../auth/AuthProvider";
@@ -43,7 +47,7 @@ export function AuthorPublicationHistory({ taskId, revision = 0 }: { taskId: str
       .catch(reason => { if (!controller.signal.aborted) setError(reason.message); });
     return () => controller.abort();
   }, [taskId, revision, attempt]);
-  return error ? <div role="alert">{error}<button className="admin-button" onClick={() => setAttempt(n => n + 1)}>Odśwież historię</button></div>
+  return error ? <Notice variant="error">{error}<button className="admin-button" onClick={() => setAttempt(n => n + 1)}>Odśwież historię</button></Notice>
     : data ? <PublicationHistoryList history={data.history ?? []} /> : <p role="status">Ładowanie historii publikacji…</p>;
 }
 
@@ -95,13 +99,16 @@ export default function PublicationReviewsPage({ admin = false }: { admin?: bool
     {taskId && <Link className="teacher-open-link" to={base}>Recenzje zadań publicznych / Kolejka</Link>}
     <header className="admin-page-heading publication-heading"><div><h1>{detail ? `${detail.task.title} · ${detail.task.status === "PUBLISHED" ? "Podgląd zadania publicznego" : admin ? "Zatwierdzenie administratora" : "Recenzja nauczyciela"}` : admin ? "Recenzje i zatwierdzenia" : "Recenzje zadań publicznych"}</h1>
       <p>{taskId ? "Sprawdź pełną treść zadania przed podjęciem decyzji." : admin ? "Zatwierdzaj publikację zadań po niezależnej recenzji nauczyciela." : "Sprawdzaj zadania innych nauczycieli przed przekazaniem ich do zatwierdzenia administratorowi."}</p></div>{actions}</header>
-    {loading ? <p role="status">Ładowanie recenzji…</p> : error ? <div className="admin-card admin-state" role="alert"><p>{error}</p><button className="admin-button" onClick={() => setAttempt(n => n + 1)}>Spróbuj ponownie</button><Link to={base}>Wróć do kolejki</Link></div>
+    {loading ? <p role="status">Ładowanie recenzji…</p> : error ? <Notice variant="error"><p>{error}</p><button className="admin-button" onClick={() => setAttempt(n => n + 1)}>Spróbuj ponownie</button><Link to={base}>Wróć do kolejki</Link></Notice>
       : detail ? <>
-        <div className="publication-chips"><span>{detail.task.topic}</span><span>{DIFFICULTIES[detail.task.difficulty]}</span><span>{STATUSES[detail.task.status]}</span></div>
+        <div className="publication-chips"><span>{detail.task.topic}</span><span>{DIFFICULTIES[detail.task.difficulty]}</span><span>{STATUSES[detail.task.status]}</span>
+          {!admin && user?.role === "TEACHER" && (detail.task.author_id === user.id || (!detail.task.is_archived && detail.task.status === "PUBLISHED")) && <CopyTaskButton taskId={detail.task.id} />}
+        </div>
+        <TaskOrigin task={detail.task} />
         <Workflow status={detail.task.status} />
         <div className="publication-columns"><div className="publication-main">
-          <section className="admin-card publication-panel"><h2>Podgląd zadania</h2><p className="muted">Dokładnie tak zobaczą je uczniowie</p><p>{detail.task.description}</p><p>{detail.task.instructions}</p>
-            <hr /><h3>Krótka teoria</h3><p>{detail.task.theory || "Brak teorii."}</p></section>
+          <section className="admin-card publication-panel"><h2>Podgląd zadania</h2><p className="muted">Dokładnie tak zobaczą je uczniowie</p><TaskMarkdown>{detail.task.description}</TaskMarkdown><TaskMarkdown>{detail.task.instructions || ""}</TaskMarkdown>
+            <hr /><h3>Krótka teoria</h3><TaskMarkdown>{detail.task.theory || "Brak teorii."}</TaskMarkdown></section>
           <section className="admin-card publication-panel publication-code"><h2>Kod startowy</h2><Suspense fallback={<p role="status">Ładowanie edytora kodu…</p>}><PythonCodeEditor value={detail.task.starter_code ?? ""} onChange={() => {}} readOnly height={280} ariaLabel="Kod startowy zadania — tylko do odczytu" /></Suspense></section>
           <TaskTests readOnly hideActions providedTests={detail.tests} />
           <section className="admin-card publication-panel"><h2>Podpowiedzi</h2><p className="muted">{detail.hints.length} podpowiedzi · rosnący poziom szczegółowości</p>
@@ -109,7 +116,8 @@ export default function PublicationReviewsPage({ admin = false }: { admin?: bool
           <PublicationHistoryList history={detail.history} />
           {actions && <section className="admin-card publication-panel publication-decision"><h2>Komentarz recenzenta</h2><p className="publication-placeholder">Zatwierdzenie dotyczy bieżącej treści. Istotne zmiany wymagają ponownej recenzji nauczyciela i administratora.</p>
             <label className="publication-comment">Komentarz do decyzji<textarea rows={5} maxLength={5000} value={comment} disabled={busy} placeholder="Dodaj uzasadnienie, jeśli prosisz o wprowadzenie poprawek…" onChange={e => setComment(e.target.value)} /></label>
-            {decisionError && <p role="alert" className="error-message">{decisionError}</p>}{actions}</section>}
+            {busy ? <Notice variant="saving">Zapisywanie decyzji…</Notice> : comment.trim() && <Notice variant="warning">Niezapisany komentarz. Zatwierdź decyzję, aby go zapisać.</Notice>}
+            {decisionError && <Notice variant="error">{decisionError}</Notice>}{actions}</section>}
         </div><aside className="publication-side"><section className="admin-card publication-panel"><h2>Autor</h2><strong>{detail.author_login}</strong><p className="muted">Nauczyciel</p><hr /><dl>
           <dt>Zgłoszono</dt><dd>{detail.task.publication_submitted_at ? date(detail.task.publication_submitted_at) : "—"}</dd><dt>Typ zadania</dt><dd>{TASK_TYPES[detail.task.task_type]}</dd>
           <dt>Środowisko</dt><dd>Python {detail.task.python_version}</dd><dt>Limit czasu</dt><dd>{detail.task.time_limit_seconds} s</dd><dt>Pamięć</dt><dd>{detail.task.memory_limit_mb} MB</dd><dt>Szacowany czas</dt><dd>{detail.task.estimated_time_minutes ? `${detail.task.estimated_time_minutes} min` : "—"}</dd></dl></section>

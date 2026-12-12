@@ -8,6 +8,7 @@ export const TASK_TYPES = { STANDARD: "Standardowe", FUNCTION: "Funkcyjne", STRU
 export type Task = {
   has_assignments?: boolean;
   publication_round?: number; publication_submitted_at?: string | null;
+  source_task_id?: number | null; source_author_id?: number | null; source_author_login?: string | null;
   python_version: string; time_limit_seconds: number; memory_limit_mb: number;
   id: number; title: string; description: string; topic: string;
   theory: string | null; instructions: string | null; starter_code: string | null;
@@ -60,6 +61,7 @@ export const getTask = (id: string, signal: AbortSignal, forSubmission = false) 
 export type TaskCreateInput = TaskInput & { tests?: TestInput[]; hints?: HintInput[] };
 export const createTask = (data: TaskCreateInput) => taskRequest("/teacher/tasks", { method: "POST", body: JSON.stringify(data) });
 export const updateTask = (id: string, data: Partial<TaskInput>) => taskRequest(`/teacher/tasks/${id}`, { method: "PATCH", body: JSON.stringify(data) });
+export const copyTask = (id: number, signal?: AbortSignal) => taskRequest(`/teacher/tasks/${id}/copy`, { method: "POST", signal });
 
 export const archiveTask = (id: number) => taskRequest(`/teacher/tasks/${id}/archive`, { method: "PATCH" });
 export const restoreTask = (id: number | string) => taskRequest(`/teacher/tasks/${id}/restore`, { method: "PATCH" });

@@ -25,7 +25,7 @@ vi.mock("@dnd-kit/sortable", async importOriginal => ({
 
 afterEach(() => { cleanup(); vi.restoreAllMocks(); vi.clearAllMocks(); vi.mocked(hintRequest).mockReset(); });
 const item = (id: number, overrides: Partial<TaskHint> = {}): TaskHint => ({
-  id, task_id: 7, position: id, title: `Hint ${id}`, content: `Content ${id}`, created_at: "", updated_at: "", ...overrides,
+  id, task_id: 7, position: id, title: `Hint ${id}`, content: `Content ${id}`, ...overrides,
 });
 function deferred<T>() {
   let resolve!: (value: T) => void;

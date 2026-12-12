@@ -1,3 +1,4 @@
+import Notice from "../Notice";
 import { useEffect, useRef, useState } from "react";
 import type { FormEvent } from "react";
 import { generateInvitationCode, getInvitationCode } from "../../api/groupInvitations";
@@ -53,19 +54,20 @@ export default function GroupCodePanel({ groupId }: { groupId: number }) {
     {loading ? <p role="status">Ładowanie kodu…</p> : code ? <>
       <code className="group-code-value">{code.code}</code>
       <p className="muted">Ważny do: {new Date(code.expires_at).toLocaleString("pl-PL")}</p>
-      {expired && <p className="error-message">Kod wygasł. Wygeneruj nowy kod.</p>}
+      {expired && <Notice variant="warning">Kod wygasł. Wygeneruj nowy kod.</Notice>}
       <button className="admin-button" disabled={expired} onClick={copy}>Kopiuj kod</button>
     </> : <p className="muted">Ta grupa nie ma jeszcze kodu zaproszenia.</p>}
     {!loading && <button className="admin-button primary" onClick={() => { setOpen(true); setError(""); setFeedback(""); }}>{code ? "Wygeneruj nowy kod" : "Wygeneruj kod"}</button>}
-    {error && !open && <div role="alert"><p>{error}</p><button className="admin-text-button" onClick={() => setAttempt(previous => previous + 1)}>Spróbuj ponownie</button></div>}
-    {feedback && <p role="status">{feedback}</p>}
+    {error && !open && <Notice variant="error"><p>{error}</p><button className="admin-text-button" onClick={() => setAttempt(previous => previous + 1)}>Spróbuj ponownie</button></Notice>}
+    {feedback && <Notice variant={feedback.startsWith("Nie udało się") ? "warning" : "success"}>{feedback}</Notice>}
     {open && <GroupDialog labelledBy="group-code-heading" onCancel={() => { if (!lock.current) setOpen(false); }}>
       <h2 id="group-code-heading">Wygeneruj kod zaproszenia</h2>
       <p>Wybierz ważność od 1 godziny do 30 dni. Nowy kod natychmiast zastąpi poprzedni.</p>
       <form className="group-form" onSubmit={generate}>
         <label>Czas ważności<input autoFocus type="number" min={1} max={unit === "days" ? 30 : 720} step={1} required value={value} disabled={saving} onChange={event => setValue(Number(event.target.value))} /></label>
         <label>Jednostka<select value={unit} disabled={saving} onChange={event => setUnit(event.target.value as "hours" | "days")}><option value="hours">Godziny</option><option value="days">Dni</option></select></label>
-        {error && <p role="alert">{error}</p>}
+        {saving && <Notice variant="saving">Generowanie kodu zaproszenia…</Notice>}
+        {error && <Notice variant="error">{error}</Notice>}
         <div className="group-actions"><button className="admin-button" type="button" disabled={saving} onClick={() => setOpen(false)}>Anuluj</button>
           <button className="admin-button primary" disabled={saving}>{saving ? "Generowanie…" : "Generuj kod"}</button></div>
       </form>

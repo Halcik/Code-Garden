@@ -1,3 +1,4 @@
+import Notice from "../Notice";
 import { useEffect, useRef, useState } from "react";
 import type { FormEvent } from "react";
 import { OUTPUT_CONTAINS_DESCRIPTION, VARIABLE_RULE_DESCRIPTION, STRUCTURAL_RULES, NAMED_STRUCTURAL_RULES } from "../../api/taskTests";
@@ -92,7 +93,7 @@ export default function TestForm({ initial, busy, save, close }: { initial: Task
 
   return <form onSubmit={submit} className="test-case-form" aria-label={initial ? "Edycja przypadku testowego" : "Nowy przypadek testowy"}>
     <h3>{initial ? "Edytuj przypadek testowy" : "Nowy przypadek testowy"}</h3>
-    {error && <p role="alert" className="error-message">{error}</p>}
+    {error && <Notice variant="error">{error}</Notice>}
     <fieldset disabled={busy}>
       <label>Nazwa testu<input ref={first} maxLength={200} required value={name} onChange={e => setName(e.target.value)} /></label>
       <label>Typ testu<select value={type} onChange={e => setType(e.target.value as TestType)}>{Object.entries(types).map(([key, label]) => <option key={key} value={key}>{label}</option>)}</select></label>

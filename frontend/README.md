@@ -109,6 +109,77 @@ Walidacja kompilacji:
 npm run build
 ```
 
+## Kopiowanie zadań
+
+„Utwórz kopię” jest dostępne na liście dla własnych i publicznych zadań,
+w edytorze zapisanego własnego zadania oraz w szczegółach katalogu publicznego.
+Akcja tworzy wersję roboczą przez `POST /teacher/tasks/{id}/copy` i przenosi do jej
+edytora. Edytor pokazuje identyfikator pierwotnego zadania i jego autora, również
+przy kolejnych kopiach. Niezapisane zmiany należy zapisać przed kopiowaniem.
+Błąd nie opuszcza bieżącego ekranu; podczas żądania przycisk jest zablokowany.
+Serwer weryfikuje uprawnienia niezależnie od widoczności akcji w interfejsie.
+Szczegóły: [kopiowanie i adaptowanie](../docs/task-copy.md).
+
+## Markdown w treściach zadań
+
+Opis, instrukcje i teoria są zapisywane jako tekst Markdown. Formularz zachowuje
+składnię i wcięcia kodu; zmiana renderowania nie wymaga migracji bazy ani zmiany API.
+Wspólny `TaskMarkdown` formatuje treści w widoku ucznia, opisach katalogu,
+podglądzie recenzji publikacji i poleceniach przy ocenianiu rozwiązań.
+
+Przycisk „Podgląd” w formularzu tworzenia i edycji otwiera okno z bieżącym tytułem,
+metadanymi, opisem, poleceniem, teorią i kodem startowym tylko do odczytu.
+Podgląd działa również przed zapisaniem zadania i uwzględnia niezapisane zmiany.
+Podgląd i ekran ucznia korzystają z tego samego `StudentTaskView` oraz tych samych stylów:
+nagłówka, oznaczeń, kolumn z materiałami i kodem, danych wejściowych, wyniku oraz testów.
+Podpowiedzi są odsłaniane kolejno przez wspólny `StudentTaskHintsView`; w podglądzie
+odbywa się to lokalnie, na aktualnej liście formularza, bez zapisu wykorzystania.
+Przyciski zapisu, uruchamiania, sprawdzania i wysyłania pozostają widoczne i wyłączone.
+Kod i dane wejściowe w podglądzie są tylko do odczytu; nie powstaje draft ucznia.
+Zamknięcie przyciskiem lub Escape przywraca formularz i fokus, bez zapisywania danych.
+
+Obsługiwane są nagłówki, pogrubienie, kursywa, listy (również numerowane i zagnieżdżone),
+kod inline, bloki kodu, cytaty i bezpieczne linki. Przykład:
+
+````markdown
+## Polecenie
+
+**Wypisz** liczby, korzystając z `range()`:
+
+1. Wczytaj dane.
+2. Oblicz wynik.
+
+```python
+for i in range(3):
+    print(i)
+```
+````
+
+Zwykły tekst nadal działa; zachowujemy podziały wierszy w akapitach. Bloki kodu
+zachowują wcięcia i mają przewijanie poziome. Style korzystają z kolorów bieżącego motywu.
+
+Renderer używa [react-markdown](https://github.com/remarkjs/react-markdown#security)
+bez pluginów interpretujących HTML i bez `dangerouslySetInnerHTML`. Surowy HTML jest
+wyświetlany jako tekst. Lista dozwolonych elementów obejmuje wyłącznie formatowanie;
+obrazki i osadzane dokumenty nie są renderowane. Domyślna transformacja URL blokuje
+niebezpieczne protokoły, m.in. `javascript:`, `vbscript:` i `data:`.
+Testy obejmują formatowanie, próby XSS oraz tworzenie i edycję z zachowaniem Markdown.
+
+## Komunikaty operacji
+
+Komponent `components/Notice.tsx` ujednolica komunikaty w panelach nauczyciela,
+ucznia, administratora oraz formularzach logowania. Warianty: `saving`, `success`,
+`error`, `warning`, `info`. Komunikat umieszczamy przy operacji; przyciski ponowienia
+mogą być jego zawartością. Pusta treść nie tworzy panelu. Błędy mają rolę `alert`,
+pozostałe komunikaty `status`; statyczne objaśnienia używają `live={false}` (rola `note`).
+Ikony rozróżniają stany niezależnie od koloru. Style korzystają ze zmiennych obu
+motywów, zawijają treść i przyciski na małych ekranach oraz respektują ograniczenie
+animacji. Komunikaty pozostają w układzie strony, bez nakładek i automatycznego znikania.
+
+Prezentacja korzysta z istniejących stanów żądań. Ostrzeżenia o niezapisanych zmianach
+obejmują edytor zadania, kod ucznia, notatkę nauczyciela i komentarze recenzji.
+Mechanizmy zapisywania, walidacji, kolejkowania i ponawiania operacji pozostają bez zmian.
+
 ## KAN-22: routing i role
 
 Szczeg??y ochrony tras, konfiguracja hostingu SPA i scenariusze test?w dla wszystkich

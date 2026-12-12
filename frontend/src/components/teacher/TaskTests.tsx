@@ -1,3 +1,4 @@
+import Notice from "../Notice";
 import { useEffect, useRef, useState } from "react";
 import { DndContext, closestCenter } from "@dnd-kit/core";
 import type { DragEndEvent } from "@dnd-kit/core";
@@ -98,7 +99,8 @@ export default function TaskTests({ taskId, readOnly, onDraftChange, onEditingCh
     <div className="editor-section-heading"><div><h2>Przypadki testowe</h2><p>{readOnly ? "Definicje przypadków testowych · tylko do odczytu." : "Definiuj dane testów i przeciągaj za uchwyt, aby ustawić kolejność."}</p></div>{!hideActions && <button type="button" className="admin-button" disabled={disabled || editing !== undefined} onClick={() => setEditing(null)}><EditorIcon name="Plus" />Dodaj przypadek testowy</button>}</div>
     {!taskId && providedTests === undefined && <p>Wpisy zostaną zapisane razem z zadaniem.</p>}
     {loading && <p role="status">Ładowanie testów…</p>}
-    {error && <p role="alert" className="error-message">{error}</p>}
+    {busy && <Notice variant="saving">Zapisywanie zmian w testach…</Notice>}
+    {error && <Notice variant="error">{error}</Notice>}
     {failed && <button type="button" className="admin-button" onClick={() => setAttempt(n => n + 1)}>Odśwież testy</button>}
     {editing !== undefined && !readOnly && <TestForm key={editing?.id ?? "new"} initial={editing} busy={busy || loading || failed} close={() => setEditing(undefined)} save={data => { if (!taskId) { draft.save(data, editing); setEditing(undefined); } else void mutate(() => testRequest(taskId, editing ? `/${editing.id}` : "", editing ? "PATCH" : "POST", data)); }} />}
     {!loading && !failed && !tests.length && <p>Brak przypadków testowych. Dodaj pierwszy test.</p>}

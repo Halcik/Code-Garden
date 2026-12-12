@@ -120,18 +120,19 @@ it("debounces typing, reports saving and saved, and serializes newer edits witho
   fireEvent.change(editor, { target: { value: "A" } });
   await act(async () => { await vi.advanceTimersByTimeAsync(500); });
   fireEvent.change(editor, { target: { value: "AB" } });
+  expect(screen.getByText("Niezapisane zmiany").closest("[role=status]")?.classList.contains("app-notice--warning")).toBe(true);
   expect(saves()).toHaveLength(0);
   await act(async () => { await vi.advanceTimersByTimeAsync(749); });
   expect(saves()).toHaveLength(0);
   await act(async () => { await vi.advanceTimersByTimeAsync(1); });
   expect(saves()).toHaveLength(1);
-  expect(screen.queryByText("Zapisywanie…")).toBeNull();
+  expect(screen.getByText("Zapisywanie…").closest("[role=status]")?.classList.contains("app-notice--saving")).toBe(true);
   fireEvent.change(editor, { target: { value: "ABC" } });
   await act(async () => { pending.resolve(Response.json({ ...draft, source_code: "AB", revision: 1 })); });
   expect(editor.value).toBe("ABC");
   expect(saves()).toHaveLength(2);
   expect(JSON.parse(String(saves()[1][1]?.body))).toEqual({ source_code: "ABC", revision: 1 });
-  expect(screen.queryByText("Zapisano")).toBeNull();
+  expect(screen.getByText("Zapisano").closest("[role=status]")?.classList.contains("app-notice--success")).toBe(true);
 });
 
 it("retains unsaved code after an autosave failure and supports retry", async () => {
@@ -140,12 +141,12 @@ it("retains unsaved code after an autosave failure and supports retry", async ()
   vi.mocked(apiFetch).mockImplementation((p, o) => p.endsWith("/draft") && o?.method === "PUT" ? Promise.resolve(new Response(null, { status: 500 })) : server(p, o));
   fireEvent.change(editor, { target: { value: "my work" } });
   await act(async () => { await vi.advanceTimersByTimeAsync(750); });
-  expect(screen.getByText(/Nie udało się zapisać/)).toBeTruthy();
+  expect(screen.getByText(/Nie udało się zapisać/).closest("[role=alert]")?.classList.contains("app-notice--error")).toBe(true);
   expect(editor.value).toBe("my work");
   vi.mocked(apiFetch).mockImplementation(server);
   fireEvent.click(screen.getByRole("button", { name: "Zapisz wersję roboczą" }));
   await act(async () => {});
-  expect(screen.queryByText("Zapisano")).toBeNull();
+  expect(screen.getByText("Zapisano").closest("[role=status]")?.classList.contains("app-notice--success")).toBe(true);
 });
 
 it("restores revealed hints after refresh and records only explicit reveals", async () => {

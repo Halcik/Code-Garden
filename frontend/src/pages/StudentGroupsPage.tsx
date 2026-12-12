@@ -1,3 +1,4 @@
+import Notice from "../components/Notice";
 import { useEffect, useRef, useState } from "react";
 import type { FormEvent } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
@@ -66,8 +67,9 @@ export default function StudentGroupsPage() {
       <p>Możesz należeć do wielu grup albo do żadnej. Zadania publiczne pozostają dostępne niezależnie od członkostwa.</p></div>
       {groupId && <Link className="admin-button" to="/student/groups">Twoje grupy</Link>}
     </div>
-    {feedback && <p role="status" className="student-group-success">{feedback}</p>}
-    {error && !leaving && <div className="admin-card admin-state" role="alert"><p>{error}</p><button className="admin-button" disabled={pending} onClick={() => setRevision(value => value + 1)}>Odśwież grupy</button></div>}
+    {pending && !leaving && <Notice variant="saving">Zapisywanie zmian w grupach…</Notice>}
+    {feedback && <Notice variant="success">{feedback}</Notice>}
+    {error && !leaving && <Notice variant="error"><p>{error}</p><button className="admin-button" disabled={pending} onClick={() => setRevision(value => value + 1)}>Odśwież grupy</button></Notice>}
     {loading ? <p role="status">Ładowanie grup…</p> : <>
       {!!invitations.length && <section className="student-group-invitations" aria-label="Zaproszenia do grup">
         {invitations.map(invitation => <article className="student-group-invitation" key={invitation.id}>
@@ -102,7 +104,8 @@ export default function StudentGroupsPage() {
       </section>}
     </>}
     {leaving && <GroupDialog labelledBy="leave-group-heading" onCancel={() => { if (!lock.current) setLeaving(null); }}><h2 id="leave-group-heading">Opuść grupę</h2><p>Czy chcesz opuścić grupę „{leaving.name}”?</p>
-      {error && <p role="alert">{error}</p>}
+      {pending && <Notice variant="saving">Opuszczanie grupy…</Notice>}
+      {error && <Notice variant="error">{error}</Notice>}
       <div className="group-actions"><button className="admin-button" autoFocus disabled={pending} onClick={() => setLeaving(null)}>Anuluj</button>
         <button className="admin-button student-group-leave" disabled={pending} onClick={() => { void action(async () => { await leaveStudentGroup(leaving.id); setLeaving(null); if (groupId) navigate("/student/groups"); }, "Opuszczono grupę."); }}>Potwierdź opuszczenie</button></div>
     </GroupDialog>}

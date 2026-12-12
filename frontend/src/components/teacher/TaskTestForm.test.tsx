@@ -98,7 +98,7 @@ it("builds an object scenario with constructor kwargs, method and attribute asse
 });
 
 it("prepopulates and saves object false/null expectations and reordered steps", () => {
-  const initial: TaskTest = { id: 1, task_id: 7, position: 1, created_at: "", updated_at: "", name: "Obj", is_hidden: true, test_type: "OBJECT", config: { class_name: "Player", arguments: [], steps: [
+  const initial: TaskTest = { id: 1, task_id: 7, position: 1, name: "Obj", is_hidden: true, test_type: "OBJECT", config: { class_name: "Player", arguments: [], steps: [
     { kind: "ATTRIBUTE", name: "active", expected_result: false },
     { kind: "CALL", name: "clear", expected_result: null },
   ] } };

@@ -31,6 +31,9 @@ class TaskResponse(BaseModel):
     updated_at: datetime
     publication_round: int = 0
     publication_submitted_at: datetime | None = None
+    source_task_id: int | None = None
+    source_author_id: int | None = None
+    source_author_login: str | None = None
 
 
 class TeacherTaskListItem(TaskResponse):
@@ -164,4 +167,8 @@ class TaskUpdate(BaseModel):
 
 
 class TaskArchiveRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+
+class TaskCopyRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")

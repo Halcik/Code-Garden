@@ -1,3 +1,4 @@
+import Notice from "../Notice";
 import { Link } from "react-router-dom";
 import { useEffect, useState } from "react";
 import type { Group } from "../../api/groups";
@@ -65,8 +66,9 @@ export default function GroupDetails({ group, editing, pending, confirmDelete, d
     {confirmDelete && <GroupDialog labelledBy="group-delete-heading" describedBy="group-delete-description"
       onCancel={() => { if (!pending) onCancelDelete(); }}>
       <h2 id="group-delete-heading">Potwierdzenie usunięcia</h2>
-      <p id="group-delete-description">Czy na pewno usunąć grupę „{group.name}”? Tej operacji nie można cofnąć.</p>
-      {deleteError && <p role="alert">{deleteError}</p>}
+      <p id="group-delete-description">Czy na pewno usunąć grupę „{group.name}”? Tej operacji nie można cofnąć. Przypisania zadań z tej grupy zostaną wycofane. Historia rozwiązań i ocen uczniów zostanie zachowana.</p>
+      {pending && <Notice variant="saving">Usuwanie grupy…</Notice>}
+      {deleteError && <Notice variant="error">{deleteError}</Notice>}
       <div className="group-actions"><button className="admin-button" autoFocus disabled={pending} onClick={onCancelDelete}>Anuluj</button>
         <button className="admin-button primary" disabled={pending} onClick={onConfirmDelete}>{pending ? "Usuwanie…" : "Potwierdź usunięcie"}</button></div>
     </GroupDialog>}

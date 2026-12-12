@@ -1,3 +1,4 @@
+import Notice from "../components/Notice";
 import { useEffect, useState } from "react";
 import { NavLink, Outlet, useLocation } from "react-router-dom";
 import { DIFFICULTIES, TASK_TYPES, TasksApiError } from "../api/tasks";
@@ -9,12 +10,13 @@ import ThemeSwitch from "../components/ThemeSwitch";
 import LogoutButton from "../components/LogoutButton";
 import StudentTaskCard from "../components/StudentTaskCard";
 import StudentAssignedTasks from "../components/StudentAssignedTasks";
+import StudentTasksHeader from "../components/StudentTasksHeader";
+import StudentTaskTabs from "../components/StudentTaskTabs";
 import clipboardIcon from "../assets/teacher/clipboard-list.svg";
 import "../styles/admin-users.css";
 import "../styles/student-tasks.css";
 
 const initial: CatalogFilters = { search: "", topic: "", difficulty: "", task_type: "", sort_by: "created_at", sort_order: "desc", offset: 0 };
-const progressLabels = { NOT_STARTED: "Nierozpoczęte", IN_PROGRESS: "W toku", COMPLETED: "Ukończone" };
 
 export function StudentLayout() {
   const { user } = useAuth();
@@ -32,7 +34,12 @@ export function StudentLayout() {
 
 export default function StudentTasksPage() {
   const { retrySession } = useAuth();
-  const [filters, setFilters] = useState(initial);
+  const location = useLocation();
+  const [filters, setFilters] = useState<CatalogFilters>(() => {
+    const params = new URLSearchParams(location.search);
+    const progress = params.get("progress") ?? "";
+    return { ...initial, progress_status: ["NOT_STARTED", "IN_PROGRESS", "COMPLETED"].includes(progress) ? progress : "", overdue: params.get("overdue") === "true" ? "true" : "" };
+  });
   const [search, setSearch] = useState("");
   const [topic, setTopic] = useState("");
   const [data, setData] = useState<StudentTaskList | null>(null);
@@ -62,15 +69,9 @@ export default function StudentTasksPage() {
   function reset() { setSearch(""); setTopic(""); setFilters(initial); }
   const assignmentCount = data?.progress_counts ? Object.values(data.progress_counts).reduce((sum, count) => sum + count, 0) : data?.total;
   return <>
-    <div className="admin-page-heading student-heading"><div><h1>Zadania</h1><p>Ćwicz samodzielnie z katalogu lub rozwiązuj zadania przypisane przez nauczyciela.</p></div></div>
-    <div className="admin-card student-view-tabs" role="group" aria-label="Widok zadań">
-      <button type="button" aria-pressed={!filters.progress_status && !filters.overdue} onClick={() => setFilters(previous => ({ ...previous, progress_status: "", overdue: "", offset: 0 }))}>Wszystkie <span className="student-view-count">{loading ? "…" : assignmentCount ?? "—"}</span></button>
-      {Object.entries(progressLabels).map(([status, label]) => {
-        const count = data?.progress_counts?.[status as keyof typeof progressLabels];
-        return <button key={status} type="button" aria-pressed={filters.progress_status === status} onClick={() => { setFilters(previous => ({ ...previous, progress_status: status, overdue: "", offset: 0 })); }}>{label}{(loading || (count != null && count > 0)) && <> <span className="student-view-count">{loading ? "…" : count}</span></>}</button>;
-      })}
-      <button type="button" aria-pressed={filters.overdue === "true"} onClick={() => setFilters(previous => ({ ...previous, overdue: "true", progress_status: "", offset: 0 }))}>Po terminie{(overdueCount === null || overdueCount > 0) && <> <span className="student-view-count">{overdueCount === null ? "…" : overdueCount}</span></>}</button>
-    </div>
+    <StudentTasksHeader />
+    <StudentTaskTabs progress={filters.progress_status} overdue={filters.overdue} loading={loading} total={assignmentCount} counts={data?.progress_counts} overdueCount={overdueCount}
+      onSelect={(progress_status, overdue) => setFilters(previous => ({ ...previous, progress_status, overdue, offset: 0 }))} />
     <div className="admin-card student-filters" role="search" aria-label="Filtry moich zadań">
       <label className="student-search">Wyszukaj<input maxLength={200} placeholder="Szukaj po tytule" value={search} onChange={event => setSearch(event.target.value)} /></label>
       <label>Temat<input maxLength={100} placeholder="Wszystkie tematy" value={topic} onChange={event => setTopic(event.target.value)} /></label>
@@ -82,7 +83,7 @@ export default function StudentTasksPage() {
     <div className="student-section-heading"><div><h2>Odkrywaj dalej</h2></div><label>Sortuj według <select value={`${filters.sort_by}:${filters.sort_order}`} onChange={event => { const [sort_by, sort_order] = event.target.value.split(":"); setFilters(previous => ({ ...previous, sort_by, sort_order, offset: 0 })); }}><option value="created_at:desc">Najnowsze</option><option value="created_at:asc">Najstarsze</option><option value="title:asc">Tytuł A–Z</option><option value="title:desc">Tytuł Z–A</option></select></label></div>
     <section aria-label="Katalog zadań" aria-busy={loading}>
       {loading ? <div className="admin-card admin-state" role="status">Ładowanie zadań…</div>
-        : error ? <div className="admin-card admin-state" role="alert"><p className="error-message">{error}</p><button className="admin-button" onClick={() => setAttempt(value => value + 1)}>Spróbuj ponownie</button></div>
+        : error ? <Notice variant="error"><p className="error-message">{error}</p><button className="admin-button" onClick={() => setAttempt(value => value + 1)}>Spróbuj ponownie</button></Notice>
         : !data?.items.length ? <div className="admin-card admin-state" role="status"><h2>Brak zadań</h2><p>Nie znaleziono gotowych zadań spełniających te filtry.</p><button className="admin-button" onClick={reset}>Wyczyść filtry</button></div>
         : <><div className="student-task-grid">{data.items.map(task => <StudentTaskCard key={task.id} task={task} />)}</div><nav className="admin-pagination student-pagination" aria-label="Strony moich zadań"><button className="admin-button" disabled={data.offset === 0} onClick={() => setFilters(previous => ({ ...previous, offset: Math.max(0, previous.offset - data.limit) }))}>Poprzednia</button><span>{data.offset + 1}–{data.offset + data.items.length} z {data.total}</span><button className="admin-button" disabled={data.offset + data.limit >= data.total} onClick={() => setFilters(previous => ({ ...previous, offset: previous.offset + data.limit }))}>Następna</button></nav></>}
     </section>

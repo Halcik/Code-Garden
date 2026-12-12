@@ -46,33 +46,28 @@ Zadania robocze i zarchiwizowane są niedostępne w obu widokach.
 ## Model i migracja
 
 `TaskAssignment` / `task_assignments` przechowuje `id`, `task_id`, `student_id`,
-`assigned_by_teacher_id`, opcjonalne `group_id`, `source_group_id` i `created_at`.
-Każdy rekord jest niezależnym źródłem przypisania. `source_group_id = NULL`
-oznacza przypisanie bezpośrednie danego nauczyciela; liczba oznacza źródłową grupę.
-`group_id` pozostaje kluczem obcym do istniejącej grupy, a `source_group_id` zachowuje
-tożsamość źródła po jej usunięciu.
+`assigned_by_teacher_id`, opcjonalne `group_id`, `created_at` i `deadline`.
+Każdy rekord jest niezależnym źródłem przypisania. `group_id = NULL`
+oznacza przypisanie bezpośrednie danego nauczyciela; liczba oznacza istniejącą grupę.
 
-Migracja **0016** zastępuje ograniczenie z 0015 przez
-`UNIQUE NULLS NOT DISTINCT(task_id, student_id, assigned_by_teacher_id, source_group_id)`.
+Migracja **0024** wprowadza
+`UNIQUE NULLS NOT DISTINCT(task_id, student_id, assigned_by_teacher_id, group_id)`.
 Ta sama grupa lub ten sam nauczyciel przypisujący bezpośrednio nie tworzy duplikatów.
 Inna grupa lub inny nauczyciel tworzy osobne źródło, również gdy uczeń już ma zadanie.
 PostgreSQL 17 obsługuje to ograniczenie także dla bezpośrednich źródeł z `NULL`.
 Lista ucznia używa `EXISTS`, więc zadanie i jego wskaźniki postępu liczą się raz,
 niezależnie od liczby źródeł. Usunięcie jednego źródła nie usuwa pozostałych.
 
-Migracja kopiuje istniejące `group_id` do `source_group_id` bez zmiany id i dat.
-Źródeł pominiętych dawniej przez `ON CONFLICT DO NOTHING`, ani tożsamości grup
-usuniętych przed migracją nie da się odtworzyć z obecnych danych. Takie pominięte
-przydzielenia należy wykonać ponownie; stare rekordy z `group_id = NULL` pozostają
-odwoływalne przez właściciela po id. Downgrade do 0015 odmawia działania, jeśli
-wymagałby utraty dodatkowych źródeł.
+Migracja zachowuje identyfikatory, daty i terminy przypisań indywidualnych oraz
+istniejących grup. Usuwa osierocone przypisania po usuniętych grupach.
+Szczegóły i ograniczenia downgrade opisano w [dokumentacji migracji 0024](migrations/0024.md).
 
 Usunięcie zadania lub ucznia usuwa powiązane przypisania. Nauczyciel przypisujący
-jest chroniony przez `RESTRICT`. Usunięcie grupy ustawia `group_id` na `NULL`,
-zachowując indywidualne przypisania. Członkostwo nie jest warunkiem ich późniejszego
+jest chroniony przez `RESTRICT`. Usunięcie grupy usuwa jej przypisania przez `CASCADE`,
+zachowując przypisania indywidualne i z innych grup. Członkostwo nie jest warunkiem ich późniejszego
 istnienia; opuszczenie grupy nie cofa już przypisanego zadania. W oknie przypisań
-przycisk **Cofnij** przy źródle pozwala właścicielowi cofnąć je również po usunięciu
-grupy lub archiwizacji zadania. Zapisane rozwiązania pozostają zachowane.
+przycisk **Cofnij** przy źródle pozwala właścicielowi cofnąć je również po
+archiwizacji zadania. Zapisane rozwiązania pozostają zachowane.
 
 Każde źródło ma własny identyfikator i datę utworzenia. Postęp per uczeń/zadanie
 pozostaje niezależny od źródeł; KAN-42 może rozbudować tę warstwę. KAN-45 nie dodaje pól,
@@ -80,20 +75,14 @@ logiki deadline'ów ani nowego mechanizmu statusów.
 
 ## Dostępność i uprawnienia
 
-W obecnym modelu nie istnieje flaga publikacji/publiczności. Edycja nauczyciela
-jest ograniczona do własnych zadań, ale dotychczasowy katalog ucznia obejmował
-wszystkie zadania `READY`, które nie były zarchiwizowane.
-
 `assignable_task_filters(teacher_id)` w `app/services/task_assignments.py`
-pozwala przypisywać wyłącznie własne, gotowe i niezarchiwizowane zadania nauczyciela.
+pozwala przypisywać własne `READY` oraz dowolne `PUBLISHED`, bez zadań zarchiwizowanych.
 Reguła obowiązuje przy przypisywaniu pojedynczemu uczniowi i całej grupie.
 Samo `READY` nie nadaje nauczycielom prawa przypisywania cudzego zadania.
-Do czasu wdrożenia systemu publikacji/katalogu ograniczamy przypisywanie do
-własnych zadań nauczyciela. W przyszłości regułę własne/publiczne należy rozszerzyć
-w tej funkcji razem z ustaleniem, kto ocenia rozwiązania zadań publicznych.
-Katalog ucznia nadal obejmuje wszystkie gotowe, niezarchiwizowane zadania.
-Nie dodano mechanizmu publikacji ani nowego katalogu nauczyciela; obecny panel
-przypisań znajduje się w istniejącym ekranie szczegółów własnego zadania.
+Katalog ucznia obejmuje niezarchiwizowane zadania `PUBLISHED`. Praca nad prywatnym
+zadaniem wymaga aktywnego przypisania i stanu dopuszczającego pracę.
+Politykę publikacji i opiekuna recenzji opisuje [KAN-55-57](KAN-55-57.md),
+a odczyt zachowanej historii [aktualny model](task-assignment-model.md).
 
 Wszystkie nowe endpointy wymagają aktywnego, zatwierdzonego `TEACHER` przez
 istniejący RBAC. `ADMIN` nie ma domyślnego obejścia. POST korzysta z `check_origin`.
@@ -107,7 +96,7 @@ również po opuszczeniu grupy przez ucznia. Autor może odczytać tę historię
 po archiwizacji lub cofnięciu zadania do wersji roboczej.
 Istniejące źródła utworzone przed ograniczeniem do autora nie są usuwane:
 przypisujący nauczyciel nadal może odczytać i cofnąć własne źródło, także dla
-cudzego zadania po usunięciu grupy. Nie daje mu to prawa do nowych przypisań
+cudzego zadania, dopóki przypisanie istnieje. Nie daje mu to prawa do nowych przypisań
 ani do recenzowania cudzych zadań.
 
 ## Przypisanie grupowe
@@ -137,7 +126,9 @@ Można ponownie wykonać przypisanie grupowe, aby objąć nowych członków.
 | GET | `/teacher/groups/{group_id}/task-assignments` | Zadania przypisane przez tę grupę, z liczbą odbiorców i datą |
 | DELETE | `/teacher/groups/{group_id}/task-assignments/{task_id}` | Cofnięcie przypisań utworzonych przez tę grupę, 204 |
 | GET | `/student/tasks?view=assigned` | Własne przypisania; domyślne zachowanie API bez parametru |
-| GET | `/student/tasks?view=catalog` | Wszystkie gotowe, niezarchiwizowane zadania; domyślny widok interfejsu |
+| GET | `/student/tasks?view=catalog` | Niezarchiwizowane zadania publiczne; domyślny widok interfejsu |
+| GET | `/student/submissions` | Własna historia oddań, także po utracie przypisania |
+| GET | `/student/submissions/{id}` | Własny kod, zredagowane wyniki i ocena historycznego oddania |
 
 Nie ma automatycznego przypisania istniejących zadań podczas migracji.
 Nauczyciel musi przypisać zadania, aby pojawiły się w widoku **Przypisane**;
@@ -153,6 +144,9 @@ Istniejące testy ucznia otrzymały jawne przypisania w danych testowych.
 `TaskAssignments.test.tsx` sprawdza wyszukiwanie członków, oba sposoby przypisania,
 komunikaty błędów, historię i anulowanie żądania po opuszczeniu ekranu.
 Testy obejmują A→B→remove A, niezależne źródła dwóch nauczycieli,
-grupa→usunięcie grupy→cofnięcie źródła, zachowanie bezpośredniego źródła,
+grupa→usunięcie grupy→wycofanie przypisań, zachowanie bezpośredniego źródła,
 RBAC i Origin dla DELETE. `test_assignment_sources_migration.py` sprawdza migrację
-rekordów 0015, trwałość źródeł po usunięciu grup i ochronę przed stratnym downgrade.
+rekordów 0015 i historyczne zachowanie migracji 0016.
+`test_group_assignment_cascade_migration.py` sprawdza aktualny upgrade, kaskadę FK,
+unikalność NULL i downgrade. Aktualny model oraz diagram opisuje
+[model przypisań i historii](task-assignment-model.md).

@@ -165,18 +165,6 @@
 .submit-button:hover {
   background: var(--color-button-hover);
 }
-.form-status {
-  margin: 12px 0 0;
-  font-size: 13px;
-  line-height: 1.5;
-  color: var(--color-success);
-}
-.form-status:empty {
-  display: none;
-}
-.form-status-error {
-  color: var(--color-error);
-}
 button:disabled {
   cursor: wait;
   opacity: 0.65;
@@ -281,8 +269,7 @@ button:disabled {
   min-width: 0;
   margin-top: 0;
 }
-.field-error,
-.form-status {
+.field-error {
   overflow-wrap: anywhere;
 }
 button:focus-visible,

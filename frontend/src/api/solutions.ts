@@ -25,3 +25,13 @@ async function request<T>(id: number, suffix: string, method = "GET", body?: unk
 export const getSolutionDraft = (id: number, signal?: AbortSignal) => request<SolutionDraft>(id, "draft", "GET", undefined, signal);
 export const saveSolutionDraft = (id: number, source_code: string, revision: number) => request<SolutionDraft>(id, "draft", "PUT", { source_code, revision });
 export const submitSolution = (id: number, revision: number) => request<{ submission: SubmissionSummary; draft: SolutionDraft }>(id, "submissions", "POST", { revision });
+
+export type HistoricalSubmission = SubmissionSummary & { task_id: number; title: string };
+export type HistoricalSubmissionDetail = SubmissionSummary & { task_id: number; source_code: string; test_results: CheckResult["results"]; used_hints: { hint_id: number; reveal_order: number; revealed_at: string }[] };
+async function historyRequest<T>(suffix: string, signal?: AbortSignal): Promise<T> {
+  const response = await apiFetch(`/student/submissions${suffix}`, { signal });
+  if (!response.ok) throw new TasksApiError("Nie udało się pobrać historii rozwiązań.", response.status);
+  return response.json();
+}
+export const listSubmissionHistory = (offset: number, signal?: AbortSignal) => historyRequest<{ items: HistoricalSubmission[]; total: number; limit: number; offset: number }>(`?offset=${offset}`, signal);
+export const getSubmissionHistory = (id: number, signal?: AbortSignal) => historyRequest<HistoricalSubmissionDetail>(`/${id}`, signal);

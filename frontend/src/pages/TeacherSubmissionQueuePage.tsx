@@ -1,3 +1,4 @@
+import Notice from "../components/Notice";
 import TabCount from "../components/TabCount";
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
@@ -59,7 +60,7 @@ export default function TeacherSubmissionQueuePage() {
     </section>
     <section className="admin-card users-list submission-queue-list" aria-label="Kolejka oceniania" aria-busy={loading}>
       <div className="users-list-heading"><h2>Kolejka oceniania</h2></div>
-      {loading ? <p className="admin-state" role="status">Ładowanie prac uczniów…</p> : error ? <div className="admin-state" role="alert"><p>{error}</p><button className="admin-button" onClick={() => setRetry(n => n + 1)}>Spróbuj ponownie</button></div>
+      {loading ? <p className="admin-state" role="status">Ładowanie prac uczniów…</p> : error ? <Notice variant="error"><p>{error}</p><button className="admin-button" onClick={() => setRetry(n => n + 1)}>Spróbuj ponownie</button></Notice>
         : !data?.items.length ? <p className="admin-state" role="status">{filters.q || filters.task ? "Brak prac pasujących do filtrów." : "Żaden uczeń nie wysłał jeszcze rozwiązania Twoich zadań."}</p>
           : <div className="users-table-scroll"><table className="users-table submission-queue-table"><thead><tr>{["Uczeń", "Zadanie / temat / wysłano", "Testy automatyczne", "Rozwiązania / podpowiedzi", "Ocena / priorytet", "Akcja"].map(label => <th key={label}>{label}</th>)}</tr></thead>
             <tbody>{data.items.map(row => <tr key={`${row.task.id}:${row.student.id}`}><td><span className="submission-student"><img src={theme === "dark" ? darkAvatar : avatar} alt="" /><strong>{row.student.login}</strong></span></td>

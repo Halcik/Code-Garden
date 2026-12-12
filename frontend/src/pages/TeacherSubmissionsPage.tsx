@@ -1,4 +1,6 @@
+import Notice from "../components/Notice";
 import { lazy, Suspense, useEffect, useState } from "react";
+import TaskMarkdown from "../components/TaskMarkdown";
 import { Link, useLocation, useParams } from "react-router-dom";
 import { getTask } from "../api/tasks";
 import type { Task } from "../api/tasks";
@@ -140,9 +142,9 @@ function TeacherSubmissionsWorkspace() {
       {!studentId && <p>Przeglądaj formalnie wysłane rozwiązania uczniów i wyniki testów automatycznych.</p>}
       {detail && <div className="submission-chips"><Score value={detail} /><span className="submission-chip">{date(detail.submitted_at)}</span>
         <span className="submission-chip">Podpowiedzi: {detail.used_hints.length}</span></div>}</div>
-    {claimError && <p role="alert">{claimError}<Link to="/teacher/submissions">Wróć do kolejki</Link></p>}
+    {claimError && <Notice variant="error">{claimError}<Link to="/teacher/submissions">Wróć do kolejki</Link></Notice>}
     {loading && history && <p role="status">Ładowanie historii rozwiązań…</p>}
-    {loading && !history ? <p role="status">Ładowanie rozwiązań…</p> : error ? <div role="alert"><p>{error}</p><button className="admin-button" onClick={() => setRetry(n => n + 1)}>Spróbuj ponownie</button></div>
+    {loading && !history ? <p role="status">Ładowanie rozwiązań…</p> : error ? <Notice variant="error"><p>{error}</p><button className="admin-button" onClick={() => setRetry(n => n + 1)}>Spróbuj ponownie</button></Notice>
       : !studentId ? <section className="admin-card users-list"><div className="users-list-heading"><h2>{task?.title}</h2><p className="muted">Wyłącznie uczniowie z formalnie wysłanym rozwiązaniem.</p></div>
         {!list?.items.length ? <p className="admin-state" role="status">Żaden uczeń nie wysłał jeszcze rozwiązania tego zadania.</p> : <>
           <div className="users-table-scroll"><table className="users-table"><thead><tr><th>Uczeń</th><th>Wysłane wersje</th><th>Ostatnio wysłano</th><th>Testy ostatniej wersji</th><th>Akcje</th></tr></thead>
@@ -156,12 +158,12 @@ function TeacherSubmissionsWorkspace() {
       : <div className="submission-layout"><div className="submission-main" aria-busy={detailLoading}>
         <section className="admin-card submission-panel" aria-labelledby="submission-instructions-title">
           <h2 id="submission-instructions-title">Polecenie</h2>
-          {task?.description?.trim() && <p className="submission-instructions">{task.description}</p>}
-          {task?.instructions?.trim() ? <p className="submission-instructions">{task.instructions}</p>
+          {task?.description?.trim() && <TaskMarkdown>{task.description}</TaskMarkdown>}
+          {task?.instructions?.trim() ? <TaskMarkdown>{task.instructions}</TaskMarkdown>
             : !task?.description?.trim() && <p>Brak polecenia zadania.</p>}
         </section>
         {detailLoading && <p role="status">Ładowanie wersji…</p>}
-        {detailError && <div role="alert"><p>{detailError}</p><button className="admin-button" onClick={() => setRetry(n => n + 1)}>Spróbuj ponownie</button></div>}
+        {detailError && <Notice variant="error"><p>{detailError}</p><button className="admin-button" onClick={() => setRetry(n => n + 1)}>Spróbuj ponownie</button></Notice>}
         {detail && <><section className="admin-card submission-code"><header><span><img src={theme === "dark" ? darkFile : lightFile} alt="" />solution.py</span><small>Tylko do odczytu · {detail.source_code.split("\n").length} linii</small></header>
           <Suspense fallback={<p role="status">Ładowanie edytora kodu…</p>}><PythonCodeEditor value={detail.source_code} onChange={() => {}} readOnly height={340} ariaLabel="Kod rozwiązania ucznia — tylko do odczytu" /></Suspense></section>
           <section className="admin-card submission-panel"><div className="submission-panel-title"><h2>Wyniki testów automatycznych</h2><Score value={detail} /></div>
@@ -171,7 +173,7 @@ function TeacherSubmissionsWorkspace() {
             try { await claimSubmission(detail.id); setRetry(n => n + 1); }
             catch (reason) { setClaimError(reason instanceof Error ? reason.message : "Nie udało się przejąć rozwiązania."); setRetry(n => n + 1); }
             finally { setClaiming(false); }
-          }}>Przejmij do recenzji</button>{claimError && <p role="alert">{claimError}<Link to="/teacher/submissions">Odśwież kolejkę</Link></p>}</section> : <SubmissionReview key={detail.id} submissionId={detail.id} version={detail.version} review={detail.review} onSaved={review => {
+          }}>Przejmij do recenzji</button>{claimError && <Notice variant="error">{claimError}<Link to="/teacher/submissions">Odśwież kolejkę</Link></Notice>}</section> : <SubmissionReview key={detail.id} submissionId={detail.id} version={detail.version} review={detail.review} onSaved={review => {
             const id = detail.id;
             setDetail(previous => previous?.id === id ? { ...previous, review } : previous);
             setHistory(previous => previous ? { ...previous, items: previous.items.map(item => item.id === id ? { ...item, review } : item) } : previous);

@@ -42,6 +42,17 @@ function mount(detail = false) {
       <Route path="/teacher/tasks/:taskId/students/:studentId/submissions" element={<TeacherSubmissionsPage />} /></Routes></MemoryRouter>);
 }
 
+it("renders Markdown in the task description and instructions while reviewing work", async () => {
+  const original = vi.mocked(apiFetch).getMockImplementation()!;
+  vi.mocked(apiFetch).mockImplementation((path, options) => path.endsWith("/task")
+    ? Promise.resolve(Response.json({ id: 7, title: "Pętle", description: "## Cel zadania", instructions: "Zastosuj **pętlę**.\n\n```python\nprint(123)\n```" }))
+    : original(path, options));
+  mount(true);
+  expect(await screen.findByRole("heading", { name: "Cel zadania" })).toBeTruthy();
+  expect(screen.getByText("pętlę").tagName).toBe("STRONG");
+  expect(screen.getByText("print(123)").closest("pre")).toBeTruthy();
+});
+
 it.each([
   ["FUNCTION_EXISTS", "oblicz", "Kod powinien zawierać funkcję: oblicz"],
   ["CLASS_EXISTS", "Uczen", "Kod powinien zawierać klasę: Uczen"],

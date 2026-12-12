@@ -1,3 +1,4 @@
+import Notice from "../components/Notice";
 import { Navigate, Outlet } from "react-router-dom";
 import type { UserRole } from "../api/auth";
 import { useAuth } from "./AuthProvider";
@@ -17,7 +18,7 @@ function SessionStatus() {
     <main>
       {loading ? <p role="status">Sprawdzanie sesji…</p> : (
         <>
-          <p role="alert">{sessionError}</p>
+          <Notice variant="error">{sessionError}</Notice>
           <button type="button" onClick={retrySession}>Sprawdź sesję ponownie</button>
         </>
       )}

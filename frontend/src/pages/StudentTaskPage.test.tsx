@@ -66,6 +66,21 @@ it("explains a publication pause instead of opening the editor", async () => {
   expect(screen.queryByRole("textbox", { name: "Twój kod Python" })).toBeNull();
 });
 
+it("renders Markdown in the description, instructions and theory", async () => {
+  vi.mocked(apiFetch).mockResolvedValue(Response.json({ ...task,
+    description: "## Opis Markdown\n\nTo **ważne**.",
+    instructions: "- Użyj `len()`\n- Wypisz wynik\n\n```python\nprint(42)\n```",
+    theory: "### Teoria Markdown\n\nPamiętaj o **wcięciach**.",
+  }));
+  mount();
+  expect(await screen.findByRole("heading", { name: "Opis Markdown" })).toBeTruthy();
+  expect(screen.getByText("ważne").tagName).toBe("STRONG");
+  expect(screen.getByText("len()").tagName).toBe("CODE");
+  expect(screen.getByText("print(42)").closest("pre")).toBeTruthy();
+  expect(screen.getByRole("heading", { name: "Teoria Markdown" })).toBeTruthy();
+  expect(screen.getByText("wcięciach").tagName).toBe("STRONG");
+});
+
 it("opens the real detail screen from the catalog and returns to the catalog", async () => {
   vi.mocked(apiFetch).mockImplementation(async path => path.startsWith("/student/tasks?")
     ? Response.json({ items: path.includes("view=assigned") ? [] : [task], total: path.includes("view=assigned") ? 0 : 1, limit: 24, offset: 0 }) : Response.json(task));
